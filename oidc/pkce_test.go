@@ -116,7 +116,7 @@ func Test_AuthorizationCodeToken_SendsCodeVerifier(t *testing.T) {
 	_, err = client.AuthorizationCodeToken(t.Context(), "code", "https://app.example/cb", WithCodeVerifier("verifier"))
 	require.NoError(t, err)
 
-	assert.Equal(t, "verifier", p.lastTokenForm(t).Get("code_verifier"))
+	assert.Equal(t, "verifier", p.lastTokenForm(t, "client").Get("code_verifier"))
 }
 
 func Test_AuthorizationCodeToken_OmitsEmptyClientSecret(t *testing.T) {
@@ -131,7 +131,7 @@ func Test_AuthorizationCodeToken_OmitsEmptyClientSecret(t *testing.T) {
 		_, err = client.AuthorizationCodeToken(t.Context(), "code", "https://app.example/cb")
 		require.NoError(t, err)
 
-		form := p.lastTokenForm(t)
+		form := p.lastTokenForm(t, "public-client")
 		assert.Equal(t, "public-client", form.Get("client_id"))
 		_, sent := form["client_secret"]
 		assert.False(t, sent, "a public client must not send client_secret")
@@ -147,7 +147,7 @@ func Test_AuthorizationCodeToken_OmitsEmptyClientSecret(t *testing.T) {
 		_, err = client.AuthorizationCodeToken(t.Context(), "code", "https://app.example/cb")
 		require.NoError(t, err)
 
-		assert.Equal(t, "s3cret", p.lastTokenForm(t).Get("client_secret"))
+		assert.Equal(t, "s3cret", p.lastTokenForm(t, "confidential-client").Get("client_secret"))
 	})
 }
 

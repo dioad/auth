@@ -126,12 +126,19 @@ func (p *fakeProvider) signIDToken(t *testing.T, claims jwtv5.MapClaims) string 
 	return signed
 }
 
-func (p *fakeProvider) lastTokenForm(t *testing.T) url.Values {
+// lastTokenForm returns the most recent token request sent by clientID, so
+// parallel tests sharing a provider do not read each other's requests.
+func (p *fakeProvider) lastTokenForm(t *testing.T, clientID string) url.Values {
 	t.Helper()
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	require.NotEmpty(t, p.tokenForms, "token endpoint was not called")
-	return p.tokenForms[len(p.tokenForms)-1]
+	for i := len(p.tokenForms) - 1; i >= 0; i-- {
+		if p.tokenForms[i].Get("client_id") == clientID {
+			return p.tokenForms[i]
+		}
+	}
+	require.Failf(t, "token endpoint was not called", "client_id %q", clientID)
+	return nil
 }
 
 func trustingHTTPClient(t *testing.T, p *fakeProvider) *http.Client {
