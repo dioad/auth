@@ -653,6 +653,8 @@ func (c *Client) IntrospectToken(ctx context.Context, token string) (*Introspect
 // device code, displays it to the user via c.deviceUI (or a console default),
 // and polls until the token is issued.
 func (c *Client) DeviceToken(ctx context.Context, scopes ...string) (*oauth2.Token, error) {
+	ctx = c.oauth2Context(ctx)
+
 	config, err := c.oAuth2Config(ctx, withScopes(scopes...))
 	if err != nil {
 		return nil, fmt.Errorf("error getting OAuth2 config: %w", err)
@@ -686,6 +688,8 @@ func (c *Client) DeviceToken(ctx context.Context, scopes ...string) (*oauth2.Tok
 // HTTPClient returns an *http.Client that attaches t as a bearer token,
 // refreshing it via the OAuth2 flow when it expires.
 func (c *Client) HTTPClient(ctx context.Context, t *oauth2.Token) (*http.Client, error) {
+	ctx = c.oauth2Context(ctx)
+
 	oauth2Config, err := c.oAuth2Config(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("error getting OAuth2 config: %w", err)
@@ -696,11 +700,25 @@ func (c *Client) HTTPClient(ctx context.Context, t *oauth2.Token) (*http.Client,
 // TokenSource returns an oauth2.TokenSource seeded with t that transparently
 // refreshes the token via the OAuth2 flow when it expires.
 func (c *Client) TokenSource(t *oauth2.Token) (oauth2.TokenSource, error) {
-	oauth2Config, err := c.oAuth2Config(context.Background())
+	ctx := c.oauth2Context(context.Background())
+
+	oauth2Config, err := c.oAuth2Config(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("error getting OAuth2 config: %w", err)
 	}
-	return oauth2Config.TokenSource(context.Background(), t), nil
+	return oauth2Config.TokenSource(ctx, t), nil
+}
+
+// oauth2Context returns ctx carrying the client's configured *http.Client, so
+// requests made by golang.org/x/oauth2 (device authorization and token
+// refresh) honour WithHTTPClient and ClientConfig.TLSClient. It returns ctx
+// unchanged when no custom *http.Client was configured.
+func (c *Client) oauth2Context(ctx context.Context) context.Context {
+	httpClient, ok := c.httpDoer.(*http.Client)
+	if !ok || !c.customHTTPDoer {
+		return ctx
+	}
+	return context.WithValue(ctx, oauth2.HTTPClient, httpClient)
 }
 
 // oAuth2Config returns an OAuth2 configuration for the OIDC client.

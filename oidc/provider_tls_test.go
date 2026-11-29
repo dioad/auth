@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -19,6 +20,7 @@ import (
 	jwtv5 "github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/oauth2"
 
 	"github.com/dioad/net/tls"
 	"github.com/dioad/util"
@@ -52,10 +54,11 @@ func newFakeProvider(t *testing.T) *fakeProvider {
 
 	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"issuer":                 p.server.URL,
-			"authorization_endpoint": p.server.URL + "/authorize",
-			"token_endpoint":         p.server.URL + "/token",
-			"jwks_uri":               p.server.URL + "/jwks",
+			"issuer":                        p.server.URL,
+			"authorization_endpoint":        p.server.URL + "/authorize",
+			"token_endpoint":                p.server.URL + "/token",
+			"jwks_uri":                      p.server.URL + "/jwks",
+			"device_authorization_endpoint": p.server.URL + "/device",
 		})
 	})
 	mux.HandleFunc("/jwks", func(w http.ResponseWriter, _ *http.Request) {
@@ -68,6 +71,16 @@ func newFakeProvider(t *testing.T) *fakeProvider {
 			"e":   base64.RawURLEncoding.EncodeToString(big.NewInt(int64(key.E)).Bytes()),
 		}}})
 	})
+	mux.HandleFunc("/device", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"device_code":      "device-code",
+			"user_code":        "USER-CODE",
+			"verification_uri": p.server.URL + "/verify",
+			"expires_in":       300,
+			"interval":         1,
+		})
+	})
 	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
 		if err := r.ParseForm(); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -77,6 +90,7 @@ func newFakeProvider(t *testing.T) *fakeProvider {
 		p.tokenForms = append(p.tokenForms, r.PostForm)
 		idToken := p.idToken
 		p.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"access_token": "access",
 			"token_type":   "Bearer",
@@ -132,9 +146,9 @@ func (p *fakeProvider) lastTokenForm(t *testing.T, clientID string) url.Values {
 	t.Helper()
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	for i := len(p.tokenForms) - 1; i >= 0; i-- {
-		if p.tokenForms[i].Get("client_id") == clientID {
-			return p.tokenForms[i]
+	for _, v := range slices.Backward(p.tokenForms) {
+		if v.Get("client_id") == clientID {
+			return v
 		}
 	}
 	require.Failf(t, "token endpoint was not called", "client_id %q", clientID)
@@ -260,6 +274,60 @@ func Test_NewTokenSourceFromConfig_HonoursTLSClient(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = source.Token()
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "certificate")
+}
+
+func Test_Client_DeviceToken_HonoursTLSClient(t *testing.T) {
+	t.Parallel()
+	p := newFakeProvider(t)
+
+	var shown *oauth2.DeviceAuthResponse
+	deviceUI := WithDeviceCodeUI(func(d *oauth2.DeviceAuthResponse) error {
+		shown = d
+		return nil
+	})
+
+	client, err := NewClientFromConfig(p.trustingConfig("client"), deviceUI)
+	require.NoError(t, err)
+
+	token, err := client.DeviceToken(t.Context(), "openid")
+	require.NoError(t, err, "device authorization and polling must trust the configured CA")
+	assert.Equal(t, "access", token.AccessToken)
+	require.NotNil(t, shown)
+	assert.Equal(t, "USER-CODE", shown.UserCode)
+
+	untrusting, err := NewClientFromConfig(p.config("client"), deviceUI)
+	require.NoError(t, err)
+
+	_, err = untrusting.DeviceToken(t.Context(), "openid")
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "certificate")
+}
+
+func Test_Client_TokenSource_RefreshHonoursTLSClient(t *testing.T) {
+	t.Parallel()
+	p := newFakeProvider(t)
+	expired := &oauth2.Token{
+		AccessToken:  "stale",
+		RefreshToken: "refresh",
+		Expiry:       time.Now().Add(-time.Hour),
+	}
+
+	client, err := NewClientFromConfig(p.trustingConfig("client"))
+	require.NoError(t, err)
+
+	source, err := client.TokenSource(expired)
+	require.NoError(t, err)
+
+	token, err := source.Token()
+	require.NoError(t, err, "token refresh must trust the configured CA")
+	assert.Equal(t, "access", token.AccessToken)
+
+	untrusting, err := NewClientFromConfig(p.config("client"))
+	require.NoError(t, err)
+
+	_, err = untrusting.TokenSource(expired)
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "certificate")
 }
