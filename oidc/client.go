@@ -175,11 +175,22 @@ func WithDeviceCodeUI(ui DeviceCodeUI) ClientOpt {
 	}
 }
 
-// WithHTTPClient sets a custom HTTP client for outbound requests.
+// WithHTTPClient sets the HTTP client for the Client's outbound requests to
+// the provider: token, refresh, introspection and end-session requests, and
+// signing-key (JWKS) fetches. A nil doer keeps the default.
+//
+// NewClientFromConfig and NewTokenSourceFromConfig also use it for endpoint
+// discovery, replacing the client derived from ClientConfig.TLSClient. NewClient
+// takes an Endpoint that is already built, so discovery through that Endpoint
+// uses whatever client it was built with; see WithHTTPDoer.
+//
+// JWKS fetching needs an *http.Client. When doer is some other HTTPDoer, JWKS
+// fetching keeps its default client; supply WithJWKSProvider to change that.
 func WithHTTPClient(doer HTTPDoer) ClientOpt {
 	return func(c *Client) {
 		if doer != nil {
 			c.httpDoer = doer
+			c.customHTTPDoer = true
 		}
 	}
 }
@@ -222,6 +233,7 @@ type Client struct {
 	validatingSignatureAlgorithms []jwtvalidator.SignatureAlgorithm
 	deviceUI                      DeviceCodeUI
 	httpDoer                      HTTPDoer
+	customHTTPDoer                bool
 	clock                         Clock
 	keyFunc                       func(context.Context) (any, error)
 }
@@ -230,14 +242,26 @@ type Client struct {
 // Additional opts are applied after the config-derived client ID and secret, so
 // callers can extend or override behavior (for example WithDeviceCodeUI) without
 // re-deriving the endpoint/credential setup NewClientFromConfig already does.
+//
+// One HTTP client reaches the provider for endpoint discovery, token requests
+// and signing-key (JWKS) fetches. It trusts config.TLSClient, and keeps the
+// default transport and a 10 second timeout when that is unset. WithHTTPClient
+// replaces it for all three.
 func NewClientFromConfig(config *ClientConfig, opts ...ClientOpt) (*Client, error) {
 	return newClientFromConfig(config, nil, opts...)
 }
 
 // newClientFromConfig is NewClientFromConfig with the HTTP client used for
-// both provider discovery and token requests. A nil doer means the default
-// client.
+// provider discovery, token requests and key fetches. A nil doer means the
+// client set by a WithHTTPClient option, or else the one derived from
+// config.TLSClient.
 func newClientFromConfig(config *ClientConfig, doer HTTPDoer, opts ...ClientOpt) (*Client, error) {
+	if doer == nil {
+		var err error
+		if doer, err = providerHTTPDoer(config, opts); err != nil {
+			return nil, err
+		}
+	}
 	endpoint, err := NewEndpointFromConfig(&config.EndpointConfig, WithHTTPDoer(doer))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create new oidc endpoint: %w", err)
@@ -264,11 +288,17 @@ func NewClient(endpoint Endpoint, opts ...ClientOpt) *Client {
 	}
 
 	if client.jwksProvider == nil && client.keyFunc == nil {
-		var err error
-		client.jwksProvider, err = jwks.NewCachingProvider(
+		jwksOpts := []any{
 			jwks.WithIssuerURL(endpoint.URL()),
 			jwks.WithCacheTTL(client.keyCacheTTL),
-		)
+		}
+		// The jwks package has its own default client; replace it only when the
+		// caller or config chose one, so the default behaviour is unchanged.
+		if httpClient, ok := client.httpDoer.(*http.Client); ok && client.customHTTPDoer {
+			jwksOpts = append(jwksOpts, jwks.WithCustomClient(httpClient))
+		}
+		var err error
+		client.jwksProvider, err = jwks.NewCachingProvider(jwksOpts...)
 		if err != nil {
 			// Fall back to keyFunc being nil; ValidateToken will return an error.
 			client.jwksProvider = nil
@@ -380,6 +410,15 @@ func WithPrompt(prompt string) RequestOpt {
 	}
 }
 
+// setClientCredentials sets the client_id form parameter, and client_secret
+// unless the client is public and has none.
+func (c *Client) setClientCredentials(data url.Values) {
+	data.Set("client_id", c.clientID)
+	if c.clientSecret != "" {
+		data.Set("client_secret", c.clientSecret)
+	}
+}
+
 // RefreshToken exchanges refreshToken for a new access token via the refresh_token grant.
 func (c *Client) RefreshToken(ctx context.Context, refreshToken string, opts ...RequestOpt) (*oauth2.Token, error) {
 	discoveredConfiguration, err := c.endpoint.DiscoveredConfiguration(ctx)
@@ -394,8 +433,7 @@ func (c *Client) RefreshToken(ctx context.Context, refreshToken string, opts ...
 	data := url.Values{}
 	data.Set("grant_type", "refresh_token")
 	data.Set("refresh_token", refreshToken)
-	data.Set("client_id", c.clientID)
-	data.Set("client_secret", c.clientSecret)
+	c.setClientCredentials(data)
 
 	for _, opt := range opts {
 		opt(data)
@@ -430,8 +468,7 @@ func (c *Client) EndSession(ctx context.Context, refreshToken string) error {
 
 	data := url.Values{}
 	data.Set("refresh_token", refreshToken)
-	data.Set("client_id", c.clientID)
-	data.Set("client_secret", c.clientSecret)
+	c.setClientCredentials(data)
 
 	return doPostNoContent(ctx, c.httpDoer, endSessionURL, data)
 }
@@ -464,7 +501,10 @@ func (c *Client) AuthorizationCodeRedirectFlow(ctx context.Context, state string
 	return authURLWithParams, nil
 }
 
-// AuthorizationCodeToken exchanges an authorization code for a token via the authorization_code grant.
+// AuthorizationCodeToken exchanges an authorization code for a token via the
+// authorization_code grant. A client with no secret, such as a public browser
+// client, sends none; pass WithCodeVerifier to redeem a code issued for a PKCE
+// challenge.
 func (c *Client) AuthorizationCodeToken(ctx context.Context, code string, redirectURI string, opts ...RequestOpt) (*oauth2.Token, error) {
 	discoveredConfiguration, err := c.endpoint.DiscoveredConfiguration(ctx)
 	if err != nil {
@@ -478,14 +518,8 @@ func (c *Client) AuthorizationCodeToken(ctx context.Context, code string, redire
 	data := url.Values{}
 	data.Set("grant_type", "authorization_code")
 	data.Set("code", code)
-	data.Set("client_id", c.clientID)
-	data.Set("client_secret", c.clientSecret)
-
-	// data.Set("grant_type", "authorization_code")
-	// data.Set("code", code)
+	c.setClientCredentials(data)
 	data.Set("redirect_uri", redirectURI)
-	// data.Set("client_id", h.Config.ClientID)
-	// data.Set("client_secret", h.Config.ClientSecret)
 
 	for _, opt := range opts {
 		opt(data)
