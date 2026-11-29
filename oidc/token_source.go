@@ -60,13 +60,21 @@ func NewTokenSourceFromConfigWithFactories(cfg ClientConfig, factories map[strin
 }
 
 // newTokenSourceFromConfig is NewTokenSourceFromConfigWithFactories with the
-// HTTP client used to reach the provider. A nil doer means the default client.
+// HTTP client used to reach the provider. A nil doer means the client derived
+// from cfg.TLSClient, which is the default client when that is unset.
 func newTokenSourceFromConfig(ctx context.Context, cfg ClientConfig, factories map[string]TokenSourceFactory, store TokenStore, clock Clock, doer HTTPDoer) (oauth2.TokenSource, error) {
 	if factories == nil {
 		factories = DefaultTokenSourceFactories()
 	}
 	if factory, ok := factories[cfg.Type]; ok {
 		return factory(cfg)
+	}
+	if doer == nil {
+		derived, err := providerHTTPDoer(&cfg, nil)
+		if err != nil {
+			return nil, err
+		}
+		doer = derived
 	}
 	if cfg.TokenFile != "" {
 		if store == nil {

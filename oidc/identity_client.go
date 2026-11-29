@@ -111,3 +111,33 @@ func transportWithTLS(base *http.Transport, cfg tls.ClientConfig) (*http.Transpo
 	}
 	return transport, nil
 }
+
+// providerHTTPDoer returns the HTTP client for requests to the provider named
+// by config: the one a WithHTTPClient option in opts sets, else a client that
+// trusts config.TLSClient. It returns nil when neither applies, so callers keep
+// each component's own default client.
+func providerHTTPDoer(config *ClientConfig, opts []ClientOpt) (HTTPDoer, error) {
+	var probe Client
+	for _, opt := range opts {
+		opt(&probe)
+	}
+	if probe.httpDoer != nil {
+		return probe.httpDoer, nil
+	}
+
+	tlsConfig, err := tls.NewClientTLSConfig(config.TLSClient)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create provider TLS config: %w", err)
+	}
+	if tlsConfig == nil {
+		//nolint:nilnil // nil means "use each component's default client", not an error
+		return nil, nil
+	}
+	defaultTransport, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		return nil, fmt.Errorf("unexpected type for http.DefaultTransport: %T", http.DefaultTransport)
+	}
+	transport := defaultTransport.Clone()
+	transport.TLSClientConfig = tlsConfig
+	return &http.Client{Transport: transport, Timeout: DefaultIdentityClientTimeout}, nil
+}
