@@ -1,32 +1,15 @@
 package oidc
 
-import (
-	"fmt"
-
-	"github.com/yeqown/go-qrcode/v2"
-	"github.com/yeqown/go-qrcode/writer/terminal"
-	"golang.org/x/oauth2"
-)
+import "golang.org/x/oauth2"
 
 // DeviceCodeUI presents a device authorization code to the user during the
 // OAuth2 Device Authorization Grant flow.
 type DeviceCodeUI func(deviceCode *oauth2.DeviceAuthResponse) error
 
-// DeviceCodeUIConsoleQR renders deviceCode's verification URI as a QR code
-// in the terminal.
+// DeviceCodeUIConsoleQR prints deviceCode's verification link, and draws it as
+// a QR code beneath, on standard output. It is NewDeviceCodeUI with a QR code.
 func DeviceCodeUIConsoleQR(deviceCode *oauth2.DeviceAuthResponse) error {
-	qrc, err := qrcode.New(deviceCode.VerificationURIComplete)
-	if err != nil {
-		return fmt.Errorf("could not generate QRCode: %w", err)
-	}
-	w := terminal.New()
-
-	// save file
-	if err = qrc.Save(w); err != nil {
-		return fmt.Errorf("could not save image: %w", err)
-	}
-
-	return nil
+	return NewDeviceCodeUI(WithQRCode(true))(deviceCode)
 }
 
 // DeviceCodeUIConsoleText prints deviceCode's verification URI (and code, if
