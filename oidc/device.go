@@ -32,11 +32,5 @@ func DeviceCodeUIConsoleQR(deviceCode *oauth2.DeviceAuthResponse) error {
 // DeviceCodeUIConsoleText prints deviceCode's verification URI (and code, if
 // the URI doesn't already embed it) to stdout.
 func DeviceCodeUIConsoleText(deviceCode *oauth2.DeviceAuthResponse) error {
-	if deviceCode.VerificationURIComplete == "" {
-		fmt.Printf("Go to %v and enter code %v\n", deviceCode.VerificationURI, deviceCode.UserCode)
-	} else {
-		fmt.Printf("Go to %v\n", deviceCode.VerificationURIComplete)
-	}
-
-	return nil
+	return NewDeviceCodeUI()(deviceCode)
 }
