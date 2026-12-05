@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"testing"
 
@@ -121,6 +122,40 @@ func TestNewDeviceCodeUI_DrawsAQRCodeOnRequest(t *testing.T) {
 
 	assert.Contains(t, out.String(), "Go to https://login.example.com/device?user_code=ABCD-EFGH\n")
 	assert.Contains(t, out.String(), "█", "a block character of the drawing")
+}
+
+func TestNewDeviceCodeUI_DrawsTheQRCodeWithTheRendererItIsGiven(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	link := "https://login.example.com/device?user_code=ABCD-EFGH"
+
+	err := oidc.NewDeviceCodeUI(oidc.WithOutput(&out), oidc.WithTextQRRenderer(func(w io.Writer, content string) error {
+		_, err := fmt.Fprintf(w, "[qr of %s]\n", content)
+
+		return err
+	}))(deviceCode(link))
+
+	require.NoError(t, err)
+	assert.Equal(t, "Go to "+link+"\n[qr of "+link+"]\n", out.String())
+}
+
+func TestNewDeviceCodeUI_ReportsARendererThatFails(t *testing.T) {
+	t.Parallel()
+
+	err := oidc.NewDeviceCodeUI(oidc.WithOutput(&bytes.Buffer{}), oidc.WithTextQRRenderer(func(io.Writer, string) error {
+		return errors.New("no room")
+	}))(deviceCode(""))
+
+	require.ErrorContains(t, err, "drawing QR code: no room")
+}
+
+func TestNewDeviceCodeUI_QRCodeCanBeTurnedOffAgain(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+
+	require.NoError(t, oidc.NewDeviceCodeUI(oidc.WithOutput(&out), oidc.WithQRCode(true), oidc.WithQRCode(false))(deviceCode("")))
+
+	assert.Equal(t, "Go to https://login.example.com/device and enter code ABCD-EFGH\n", out.String())
 }
 
 type opened struct{ urls []string }

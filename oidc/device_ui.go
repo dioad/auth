@@ -122,10 +122,35 @@ func WithOutput(w io.Writer) DeviceCodeUIOption {
 	return func(u *deviceCodeUI) { u.out = w }
 }
 
-// WithQRCode also draws the verification link as a QR code, for scanning with a
-// phone.
+// TextQRRenderer draws content as a QR code made of text on w, which is the
+// output the instructions are written to. It cannot produce an image; QRCodePNG
+// does that.
+type TextQRRenderer func(w io.Writer, content string) error
+
+// TerminalQRRenderer is a TextQRRenderer of half-block characters, which take
+// half the height of a full-block drawing and work on any text output.
+func TerminalQRRenderer(w io.Writer, content string) error {
+	qrterminal.GenerateHalfBlock(content, qrterminal.L, w)
+
+	return nil
+}
+
+// WithQRCode draws the verification link as a QR code with TerminalQRRenderer,
+// for scanning with a phone, or not at all.
 func WithQRCode(enabled bool) DeviceCodeUIOption {
-	return func(u *deviceCodeUI) { u.qr = enabled }
+	return func(u *deviceCodeUI) {
+		u.qr = nil
+		if enabled {
+			u.qr = TerminalQRRenderer
+		}
+	}
+}
+
+// WithTextQRRenderer draws the verification link as a QR code with render
+// instead of TerminalQRRenderer, for a text output that is not a terminal,
+// such as an HTML or SVG fragment.
+func WithTextQRRenderer(render TextQRRenderer) DeviceCodeUIOption {
+	return func(u *deviceCodeUI) { u.qr = render }
 }
 
 // WithBrowser sets whether the verification page is opened in a browser.
@@ -147,7 +172,7 @@ func WithEnvironment(env Environment) DeviceCodeUIOption {
 
 type deviceCodeUI struct {
 	out     io.Writer
-	qr      bool
+	qr      TextQRRenderer
 	browser BrowserMode
 	open    func(url string) error
 	env     Environment
@@ -180,8 +205,10 @@ func (u *deviceCodeUI) show(deviceCode *oauth2.DeviceAuthResponse) error {
 		return fmt.Errorf("writing device code instructions: %w", err)
 	}
 
-	if u.qr {
-		drawQRCode(u.out, firstNonEmpty(deviceCode.VerificationURIComplete, deviceCode.VerificationURI))
+	if u.qr != nil {
+		if err := u.qr(u.out, firstNonEmpty(deviceCode.VerificationURIComplete, deviceCode.VerificationURI)); err != nil {
+			return fmt.Errorf("drawing QR code: %w", err)
+		}
 	}
 	u.openBrowser(deviceCode)
 
@@ -261,10 +288,4 @@ func allowedScheme(u *url.URL) bool {
 	}
 
 	return false
-}
-
-// drawQRCode writes content as a QR code of half-block characters, which
-// takes half the height of a full-block drawing and works on any output.
-func drawQRCode(w io.Writer, content string) {
-	qrterminal.GenerateHalfBlock(content, qrterminal.L, w)
 }
