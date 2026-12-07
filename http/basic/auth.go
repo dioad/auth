@@ -124,7 +124,8 @@ func hashPassword(password string) (string, error) {
 }
 
 // LoadBasicAuthFromFile reads an htpasswd-style file at filePath into an
-// AuthMap. The file must be readable only by its owner (mode 0600 or 0400).
+// AuthMap, strictly, as ParseAuthMap does. The file must be a regular file that
+// neither its group nor others can read or write.
 func LoadBasicAuthFromFile(filePath string) (AuthMap, error) {
 	expFilePath, err := homedir.Expand(filePath)
 	if err != nil {
@@ -136,22 +137,23 @@ func LoadBasicAuthFromFile(filePath string) (AuthMap, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer func() { _ = f.Close() }()
+
 	stat, err := f.Stat()
 	if err != nil {
 		return nil, err
 	}
-	if stat.Mode() != 0600 && stat.Mode() != 0400 {
-		return nil, fmt.Errorf("error: basic auth file permissions are too open %v for %s, should be 0600 or 0400", stat.Mode(), filePathClean)
+	if !stat.Mode().IsRegular() {
+		return nil, fmt.Errorf("basic auth file %s is not a regular file", filePathClean)
 	}
-	authMap, parseErr := ParseAuthMap(f)
-
-	if err := f.Close(); err != nil {
-		return authMap, fmt.Errorf("failed to close basic auth file %s: %w", filePathClean, err)
-	}
-	if parseErr != nil {
-		return nil, fmt.Errorf("failed to parse basic auth file %s: %w", filePathClean, parseErr)
+	if stat.Mode().Perm()&0o077 != 0 {
+		return nil, fmt.Errorf("basic auth file permissions %v for %s are too open: group and others must have no access", stat.Mode().Perm(), filePathClean)
 	}
 
+	authMap, err := ParseAuthMap(f)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse basic auth file %s: %w", filePathClean, err)
+	}
 	return authMap, nil
 }
 

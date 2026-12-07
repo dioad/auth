@@ -15,6 +15,10 @@ import (
 	"github.com/dioad/auth/http/authmw"
 )
 
+// DefaultRealm is the realm a Handler names in its WWW-Authenticate challenge
+// when ServerConfig.Realm is empty.
+const DefaultRealm = "Restricted"
+
 // Handler implements basic authentication for HTTP servers. The credential
 // map can be replaced at any time via SetAuthMap, safely concurrent with
 // in-flight AuthRequest calls - Handler does not need to be rebuilt to pick
@@ -112,7 +116,7 @@ func (h *Handler) Wrap(handler http.Handler) http.Handler {
 
 // writeUnauthorized writes 429 with Retry-After for a throttled client.
 // Otherwise it sets the WWW-Authenticate challenge header (per the configured
-// Realm, or a default) and writes a 401 response.
+// Realm, or DefaultRealm) and writes a 401 response.
 func (h *Handler) writeUnauthorized(w http.ResponseWriter, _ *http.Request, err error) {
 	if throttled, ok := errors.AsType[*ThrottledError](err); ok {
 		retryAfter := max(int(math.Ceil(throttled.RetryAfter.Seconds())), 1)
@@ -121,11 +125,11 @@ func (h *Handler) writeUnauthorized(w http.ResponseWriter, _ *http.Request, err 
 		return
 	}
 
-	if h.config.Realm != "" {
-		w.Header().Add("WWW-Authenticate", fmt.Sprintf("Basic realm=\"%s\"", h.config.Realm))
-	} else {
-		w.Header().Add("WWW-Authenticate", "Basic realm=\"Dioad Connect\"")
+	realm := h.config.Realm
+	if realm == "" {
+		realm = DefaultRealm
 	}
+	w.Header().Set("WWW-Authenticate", fmt.Sprintf("Basic realm=%q", realm))
 
 	http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
 }
