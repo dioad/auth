@@ -36,8 +36,9 @@ type NetrcProvider struct {
 
 // NewNetrcProvider returns a NetrcProvider that reads the netrc file at path.
 // An empty path selects the file named by the NETRC environment variable, or
-// else .netrc (_netrc on Windows) in the user's home directory. A missing file
-// holds no credentials; it is not an error.
+// else .netrc (_netrc on Windows) in the user's home directory. A missing
+// file, or no home directory to look in, holds no credentials; it is not an
+// error.
 func NewNetrcProvider(path string) *NetrcProvider {
 	return &NetrcProvider{path: path}
 }
@@ -147,7 +148,8 @@ func (p *NetrcProvider) readNetrc() {
 	if path == "" {
 		var err error
 		if path, err = netrcPath(); err != nil {
-			p.err = err
+			// Without NETRC or a home directory there is no default netrc
+			// file, which is the same as an empty one.
 			return
 		}
 	}

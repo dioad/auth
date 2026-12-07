@@ -143,3 +143,15 @@ func TestClientAuth_Transport_DoesNotModifyCallerRequest(t *testing.T) {
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// TestClientAuth_AddAuth_WithoutAHomeDirectory covers environments such as
+// minimal containers and service managers that set no HOME: with no netrc to
+// look in, requests go out without credentials instead of failing.
+func TestClientAuth_AddAuth_WithoutAHomeDirectory(t *testing.T) {
+	t.Setenv("NETRC", "")
+	t.Setenv("HOME", "")
+	t.Setenv("USERPROFILE", "")
+
+	req := addAuth(t, &ClientAuth{}, "https://a.example/")
+	assert.Empty(t, req.Header.Get("Authorization"))
+}
