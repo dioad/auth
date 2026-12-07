@@ -153,10 +153,10 @@ func (h *Handler) postLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	attempt, wait, admitted := h.throttle.reserve(username)
-	if !admitted {
-		log.Warn().Msg("login refused by throttle")
-		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+	attempt, refused := h.throttle.reserve(username)
+	if refused != nil {
+		log.Warn().Str("throttle_scope", refused.scope).Dur("retry_after", refused.wait).Msg("login refused by throttle")
+		w.Header().Set("Retry-After", strconv.Itoa(int(refused.wait.Seconds())+1))
 		h.renderLogin(w, r, username, "Too many failed attempts. Try again later.", http.StatusTooManyRequests)
 		return
 	}

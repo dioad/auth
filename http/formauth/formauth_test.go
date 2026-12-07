@@ -1,6 +1,7 @@
 package formauth_test
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/rs/zerolog"
 
 	"github.com/dioad/auth/authctx"
 	"github.com/dioad/auth/http/basic"
@@ -437,4 +440,50 @@ func TestLogin_UncheckableAttemptsDoNotCount(t *testing.T) {
 
 	require.NoError(t, writeFile(f.path, string(good)))
 	assert.Equal(t, http.StatusSeeOther, f.login(testUser, password).Code)
+}
+
+func TestResetThrottle_LiftsALockout(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, formauth.Config{Throttle: formauth.ThrottleConfig{MaxGlobal: 2, MaxPerUser: 100}})
+
+	for _, name := range []string{"a", "b"} {
+		require.Equal(t, http.StatusUnauthorized, f.login(name, "wrong").Code)
+	}
+	require.Equal(t, http.StatusTooManyRequests, f.login(testUser, password).Code)
+
+	f.forms.ResetThrottle()
+
+	assert.Equal(t, http.StatusSeeOther, f.login(testUser, password).Code)
+}
+
+// TestLogin_LogsWhichLimitRefusedIt lets an operator tell a targeted lockout
+// from one that has shut everybody out.
+func TestLogin_LogsWhichLimitRefusedIt(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		throttle  formauth.ThrottleConfig
+		usernames []string
+		wantScope string
+	}{
+		{"per user", formauth.ThrottleConfig{MaxPerUser: 1, MaxGlobal: 100}, []string{testUser, testUser}, "user"},
+		{"global", formauth.ThrottleConfig{MaxPerUser: 100, MaxGlobal: 1}, []string{"a", "b"}, "global"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, formauth.Config{Throttle: tt.throttle})
+			require.Equal(t, http.StatusUnauthorized, f.login(tt.usernames[0], "wrong").Code)
+
+			loginCookie, token := f.loginPage()
+			form := url.Values{"username": {tt.usernames[1]}, "password": {"wrong"}, "csrf_token": {token}}
+			var logs bytes.Buffer
+			req := request(http.MethodPost, "/login/", form.Encode())
+			req = req.WithContext(zerolog.New(&logs).WithContext(req.Context()))
+
+			require.Equal(t, http.StatusTooManyRequests, f.do(req, loginCookie).Code)
+			assert.Contains(t, logs.String(), `"throttle_scope":"`+tt.wantScope+`"`)
+		})
+	}
 }
