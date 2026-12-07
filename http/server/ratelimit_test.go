@@ -23,9 +23,17 @@ const rateLimitMetric = "dioad_net_http_rate_limit_requests_total"
 // oneRequestLimiter admits a single request per key before refusing.
 func oneRequestLimiter(t *testing.T, opts ...server.RateLimitOption) nethttp.Middleware {
 	t.Helper()
-	limiter, err := server.RateLimiter(server.RateLimitConfig{RPS: 0.001, Burst: 1}, zerolog.Nop(), prometheus.NewRegistry(), opts...)
+	return newLimiter(t, server.RateLimitConfig{RPS: 0.001, Burst: 1}, prometheus.NewRegistry(), opts...)
+}
+
+// newLimiter builds a limiter that is stopped when the test ends and returns
+// its middleware.
+func newLimiter(t *testing.T, cfg server.RateLimitConfig, registerer prometheus.Registerer, opts ...server.RateLimitOption) nethttp.Middleware {
+	t.Helper()
+	limiter, err := server.NewRateLimiter(cfg, zerolog.Nop(), registerer, opts...)
 	require.NoError(t, err)
-	return limiter
+	t.Cleanup(limiter.Stop)
+	return limiter.Middleware
 }
 
 func requestFrom(t *testing.T, remoteAddr string) *http.Request {
@@ -178,9 +186,7 @@ func TestRateLimiter_DisableIsAPassThrough(t *testing.T) {
 	t.Parallel()
 
 	registry := prometheus.NewRegistry()
-	limiter, err := server.RateLimiter(server.RateLimitConfig{RPS: 0.001, Burst: 1, Disable: true}, zerolog.Nop(), registry)
-	require.NoError(t, err)
-	chain := []nethttp.Middleware{limiter}
+	chain := []nethttp.Middleware{newLimiter(t, server.RateLimitConfig{RPS: 0.001, Burst: 1, Disable: true}, registry)}
 
 	for range 3 {
 		assert.Equal(t, http.StatusNoContent, serve(t, chain, requestFrom(t, "192.0.2.1:4711")).Code)
@@ -193,9 +199,7 @@ func TestRateLimiter_DisableIsAPassThrough(t *testing.T) {
 func TestRateLimiter_ZeroLimitsSelectTheDefaults(t *testing.T) {
 	t.Parallel()
 
-	limiter, err := server.RateLimiter(server.RateLimitConfig{}, zerolog.Nop(), prometheus.NewRegistry())
-	require.NoError(t, err)
-	chain := []nethttp.Middleware{limiter}
+	chain := []nethttp.Middleware{newLimiter(t, server.RateLimitConfig{}, prometheus.NewRegistry())}
 
 	for range server.DefaultRateLimitBurst {
 		require.Equal(t, http.StatusNoContent, serve(t, chain, requestFrom(t, "192.0.2.1:4711")).Code)
@@ -206,9 +210,7 @@ func TestRateLimiter_RegistersWithTheGivenRegistererOnly(t *testing.T) {
 	t.Parallel()
 
 	registry := prometheus.NewRegistry()
-	limiter, err := server.RateLimiter(server.RateLimitConfig{}, zerolog.Nop(), registry)
-	require.NoError(t, err)
-	serve(t, []nethttp.Middleware{limiter}, requestFrom(t, "192.0.2.1:4711"))
+	serve(t, []nethttp.Middleware{newLimiter(t, server.RateLimitConfig{}, registry)}, requestFrom(t, "192.0.2.1:4711"))
 
 	assert.Contains(t, metricNames(t, registry), rateLimitMetric)
 	assert.NotContains(t, metricNames(t, prometheus.DefaultGatherer), rateLimitMetric)
@@ -228,7 +230,7 @@ func metricNames(t *testing.T, gatherer prometheus.Gatherer) []string {
 func TestRateLimiter_RejectsNegativeLimits(t *testing.T) {
 	t.Parallel()
 
-	_, err := server.RateLimiter(server.RateLimitConfig{RPS: -1}, zerolog.Nop(), prometheus.NewRegistry())
+	_, err := server.NewRateLimiter(server.RateLimitConfig{RPS: -1}, zerolog.Nop(), prometheus.NewRegistry())
 
 	assert.ErrorContains(t, err, "rate-limit-rps: cannot be negative")
 }
@@ -262,5 +264,26 @@ func TestRateLimitConfig_Check(t *testing.T) {
 
 			assert.Equal(t, tt.want, findings.Findings())
 		})
+	}
+}
+
+func TestRateLimiter_StopIsSafeToRepeatAndKeepsLimiting(t *testing.T) {
+	t.Parallel()
+
+	for _, cfg := range []server.RateLimitConfig{{RPS: 0.001, Burst: 1}, {Disable: true}} {
+		limiter, err := server.NewRateLimiter(cfg, zerolog.Nop(), prometheus.NewRegistry())
+		require.NoError(t, err)
+		limiter.Stop()
+		limiter.Stop()
+
+		chain := []nethttp.Middleware{limiter.Middleware}
+		first := serve(t, chain, requestFrom(t, "192.0.2.1:4711")).Code
+		second := serve(t, chain, requestFrom(t, "192.0.2.1:4711")).Code
+		assert.Equal(t, http.StatusNoContent, first)
+		if cfg.Disable {
+			assert.Equal(t, http.StatusNoContent, second)
+			continue
+		}
+		assert.Equal(t, http.StatusTooManyRequests, second, "a stopped limiter still limits")
 	}
 }
