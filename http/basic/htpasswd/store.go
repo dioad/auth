@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"sync"
 	"sync/atomic"
 
@@ -25,9 +26,11 @@ type Store struct {
 	handler *basicauth.Handler
 	mu      sync.Mutex // serializes updates to the on-disk file and the live auth map
 
-	// digest identifies the file content the live auth map was loaded from, so
-	// Refresh can notice a write by another process such as a command-line tool.
-	digest [sha256.Size]byte
+	// digest identifies the file content the live auth map was loaded from, and
+	// version the file it was read from, so Refresh can notice a write by
+	// another process such as a command-line tool.
+	digest  [sha256.Size]byte
+	version os.FileInfo
 
 	// generation increases whenever the credentials change, however the change
 	// arrived. A session holder compares it to revoke sessions that predate a
@@ -45,18 +48,18 @@ func NewStore(path string, cfg basicauth.ServerConfig, opts ...Option) (*Store, 
 		return nil, err
 	}
 
-	authMap, digest, err := readCredentials(expPath)
+	snap, err := readCredentials(expPath)
 	if err != nil {
 		return nil, fmt.Errorf("htpasswd: failed to load credentials file %q: %w", path, err)
 	}
 
 	cfg.HTPasswdFile = expPath
-	handler, err := basicauth.NewHandlerWithMap(cfg, authMap)
+	handler, err := basicauth.NewHandlerWithMap(cfg, snap.authMap)
 	if err != nil {
 		return nil, fmt.Errorf("htpasswd: %w", err)
 	}
 
-	return &Store{path: expPath, opts: opts, handler: handler, digest: digest}, nil
+	return &Store{path: expPath, opts: opts, handler: handler, digest: snap.digest, version: snap.version}, nil
 }
 
 // Path returns the htpasswd file the store persists to.
@@ -78,25 +81,27 @@ func (s *Store) Generation() uint64 {
 	return s.generation.Load()
 }
 
-// Refresh reloads the credentials when the file no longer holds what the live
-// map was loaded from, as after a command-line tool wrote it, and
-// advances Generation. An unreadable or malformed file is an error and leaves
-// the live credentials as they were; callers that grant access must treat
-// that as a refusal.
+// Refresh reloads the credentials when the file may no longer hold what the
+// live map was loaded from, as after a command-line tool wrote it, and
+// advances Generation if they changed. It is cheap when the file is unchanged:
+// one stat, compared against the file last read. An unreadable or malformed
+// file is an error, every time until it is fixed, and leaves the live
+// credentials as they were; callers that grant access must treat that as a
+// refusal.
 func (s *Store) Refresh() error {
+	version, err := statCredentials(s.path)
+	if err != nil {
+		return fmt.Errorf("htpasswd: failed to inspect credentials file %q: %w", s.path, err)
+	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
-
-	authMap, digest, err := readCredentials(s.path)
-	if err != nil {
-		return fmt.Errorf("htpasswd: failed to refresh credentials file %q: %w", s.path, err)
-	}
-	if digest == s.digest {
+	if sameVersion(s.version, version) {
 		return nil
 	}
-	s.handler.SetAuthMap(authMap)
-	s.digest = digest
-	s.generation.Add(1)
+	if err := s.loadLocked(); err != nil {
+		return fmt.Errorf("htpasswd: failed to refresh credentials file %q: %w", s.path, err)
+	}
 	return nil
 }
 
@@ -164,13 +169,24 @@ func (s *Store) CreateFirstAccount(username, password string) error {
 }
 
 func (s *Store) reload() error {
-	authMap, digest, err := readCredentials(s.path)
-	if err != nil {
+	if err := s.loadLocked(); err != nil {
 		return fmt.Errorf("htpasswd: failed to reload credentials file %q after write: %w", s.path, err)
 	}
-	s.handler.SetAuthMap(authMap)
-	if digest != s.digest {
-		s.digest = digest
+	return nil
+}
+
+// loadLocked reads the file into the live map, advancing Generation if the
+// credentials changed. A failed read changes nothing, so the next Refresh
+// reads the file again. Callers must hold s.mu.
+func (s *Store) loadLocked() error {
+	snap, err := readCredentials(s.path)
+	if err != nil {
+		return err
+	}
+	s.handler.SetAuthMap(snap.authMap)
+	s.version = snap.version
+	if snap.digest != s.digest {
+		s.digest = snap.digest
 		s.generation.Add(1)
 	}
 	return nil
