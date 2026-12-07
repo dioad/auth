@@ -146,40 +146,72 @@ func credentialPath(path string) (string, error) {
 // loadExisting reads path's existing entries, if any. A missing file is not an error -
 // it means SetPassword is creating the credentials file for the first time.
 func loadExisting(path string) (basicauth.AuthMap, error) {
-	authMap, _, err := readCredentials(path)
-	return authMap, err
+	snap, err := readCredentials(path)
+	return snap.authMap, err
 }
 
-// readCredentials returns path's entries together with a digest of the exact
-// bytes they were parsed from, so a caller can tell later whether the file
-// changed. A missing file and an empty one are the same state and share a
-// digest.
-func readCredentials(path string) (basicauth.AuthMap, [sha256.Size]byte, error) {
+// snapshot is one read of the credentials file.
+type snapshot struct {
+	authMap basicauth.AuthMap
+
+	// digest identifies the exact bytes authMap was parsed from. A missing
+	// file and an empty one share a digest.
+	digest [sha256.Size]byte
+
+	// version identifies the file that was read, so a later stat can tell
+	// cheaply whether it may have changed. It is nil for a missing file.
+	version os.FileInfo
+}
+
+// readCredentials reads and parses path.
+func readCredentials(path string) (snapshot, error) {
 	f, err := os.Open(path) // #nosec G304 G703 -- path is the operator-configured htpasswd file
+	if os.IsNotExist(err) {
+		return snapshot{authMap: basicauth.AuthMap{}, digest: sha256.Sum256(nil)}, nil
+	}
 	if err != nil {
-		if os.IsNotExist(err) {
-			return basicauth.AuthMap{}, sha256.Sum256(nil), nil
-		}
-		return nil, [sha256.Size]byte{}, fmt.Errorf("failed to open existing htpasswd file %q: %w", path, err)
+		return snapshot{}, fmt.Errorf("failed to open existing htpasswd file %q: %w", path, err)
 	}
 	defer func() { _ = f.Close() }()
 
 	info, err := f.Stat()
 	if err != nil {
-		return nil, [sha256.Size]byte{}, fmt.Errorf("failed to inspect existing htpasswd file %q: %w", path, err)
+		return snapshot{}, fmt.Errorf("failed to inspect existing htpasswd file %q: %w", path, err)
 	}
 	if !info.Mode().IsRegular() {
-		return nil, [sha256.Size]byte{}, fmt.Errorf("existing htpasswd path %q is not a regular file", path)
+		return snapshot{}, fmt.Errorf("existing htpasswd path %q is not a regular file", path)
 	}
 	content, err := io.ReadAll(f)
 	if err != nil {
-		return nil, [sha256.Size]byte{}, fmt.Errorf("failed to read existing htpasswd file %q: %w", path, err)
+		return snapshot{}, fmt.Errorf("failed to read existing htpasswd file %q: %w", path, err)
 	}
 	authMap, err := basicauth.ParseAuthMap(bytes.NewReader(content))
 	if err != nil {
-		return nil, [sha256.Size]byte{}, fmt.Errorf("existing htpasswd file %q: %w", path, err)
+		return snapshot{}, fmt.Errorf("existing htpasswd file %q: %w", path, err)
 	}
-	return authMap, sha256.Sum256(content), nil
+	return snapshot{authMap: authMap, digest: sha256.Sum256(content), version: info}, nil
+}
+
+// statCredentials returns path's file information, or nil when it does not
+// exist.
+func statCredentials(path string) (os.FileInfo, error) {
+	info, err := os.Stat(path) // #nosec G703 -- path is the operator-configured htpasswd file
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	return info, err
+}
+
+// sameVersion reports whether two stats of the credentials file describe the
+// same contents. A writer in this package replaces the file, so its writes
+// always produce a different file; an in-place edit changes the size or the
+// modification time, which file systems record to the nanosecond or close to
+// it.
+func sameVersion(a, b os.FileInfo) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return os.SameFile(a, b) && a.Size() == b.Size() && a.ModTime().Equal(b.ModTime())
 }
 
 // writeAuthMap serialises authMap as sorted "user:hash" lines and writes it to path

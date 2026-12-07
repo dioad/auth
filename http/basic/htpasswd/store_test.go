@@ -2,6 +2,7 @@ package htpasswd
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -214,4 +215,72 @@ func TestStore_AuthenticateRejectsUnknownUser(t *testing.T) {
 	ok, err := store.Authenticate("nobody", "a-password")
 	require.NoError(t, err)
 	assert.False(t, ok)
+}
+
+// TestStore_NoticesASameLengthRewriteInPlace covers the edit the cheap
+// staleness check is most likely to miss: same file, same size, new content,
+// as an editor that saves in place would leave it. Missing it would keep a
+// replaced password working and leave sessions from before the change alive.
+func TestStore_NoticesASameLengthRewriteInPlace(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "htpasswd")
+	first, err := basicauth.NewBasicAuthPairWithPlainPassword(testUser, "first-password")
+	require.NoError(t, err)
+	second, err := basicauth.NewBasicAuthPairWithPlainPassword(testUser, "other-password")
+	require.NoError(t, err)
+	require.Len(t, second.HashedPassword, len(first.HashedPassword))
+
+	require.NoError(t, os.WriteFile(path, []byte(testUser+":"+first.HashedPassword+"\n"), 0o600))
+	store, err := NewStore(path, basicauth.ServerConfig{})
+	require.NoError(t, err)
+	before := store.Generation()
+	infoBefore, err := os.Stat(path)
+	require.NoError(t, err)
+
+	require.NoError(t, os.WriteFile(path, []byte(testUser+":"+second.HashedPassword+"\n"), 0o600))
+	infoAfter, err := os.Stat(path)
+	require.NoError(t, err)
+	require.True(t, os.SameFile(infoBefore, infoAfter), "the rewrite must keep the file, to exercise the in-place case")
+
+	ok, err := store.Authenticate(testUser, "other-password")
+	require.NoError(t, err)
+	assert.True(t, ok)
+	assert.Greater(t, store.Generation(), before)
+}
+
+func TestStore_RefreshAfterAFailedReadTriesAgain(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "htpasswd")
+	store, err := NewStore(path, basicauth.ServerConfig{})
+	require.NoError(t, err)
+	require.NoError(t, store.SetPassword(testUser, "a-password"))
+	good, err := os.ReadFile(path)
+	require.NoError(t, err)
+
+	require.NoError(t, os.WriteFile(path, []byte("not a valid entry\n"), 0o600))
+	require.Error(t, store.Refresh())
+	require.Error(t, store.Refresh(), "a broken file stays an error until it is fixed")
+
+	require.NoError(t, os.WriteFile(path, good, 0o600))
+	require.NoError(t, store.Refresh())
+}
+
+func BenchmarkStore_RefreshUnchanged(b *testing.B) {
+	path := filepath.Join(b.TempDir(), "htpasswd")
+	store, err := NewStore(path, basicauth.ServerConfig{})
+	require.NoError(b, err)
+	for i := range 50 {
+		require.NoError(b, store.SetPassword(fmt.Sprintf("user-%d", i), "pw"))
+	}
+
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			if err := store.Refresh(); err != nil {
+				b.Error(err)
+			}
+		}
+	})
 }
