@@ -247,6 +247,13 @@ func (h *Handler) Revoke(w http.ResponseWriter, r *http.Request) {
 	h.clearCookie(w, r, h.csrfCookie, false)
 }
 
+// ResetThrottle forgets every failed login, lifting any lockout at once. It is
+// the way out when failed logins, perhaps an attacker's, have locked out a
+// user or everyone; see ThrottleConfig. It does not end any session.
+func (h *Handler) ResetThrottle() {
+	h.throttle.reset()
+}
+
 // errNoSession reports that a request carries no usable session.
 var errNoSession = errors.New("no valid session")
 
