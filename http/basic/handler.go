@@ -75,8 +75,10 @@ func (h *Handler) AuthMap() AuthMap {
 //
 // Unless disabled in ServerConfig.Throttle, a client address that exceeds the
 // failed-login limit is rejected with a *ThrottledError (matching ErrThrottled)
-// until its lockout expires, even if it then supplies the right password. A
-// request without credentials counts as neither a failure nor a success.
+// until its lockout expires, even if it then supplies the right password. While
+// the limit's worth of passwords from one address are being checked, further
+// requests from it wait for their verdicts. A request without credentials
+// counts as neither a failure nor a success.
 func (h *Handler) AuthRequest(r *http.Request) (stdctx.Context, error) {
 	reqUser, reqPass, _ := r.BasicAuth()
 
@@ -84,28 +86,20 @@ func (h *Handler) AuthRequest(r *http.Request) (stdctx.Context, error) {
 		return r.Context(), errors.New("no credentials provided")
 	}
 
-	key := clientKey(r.RemoteAddr)
-	if h.throttle != nil {
-		if err := h.throttle.reserve(key); err != nil {
-			return r.Context(), err
-		}
-	}
-
-	authMap := h.authMap.Load()
-	if authMap == nil {
-		return r.Context(), errors.New("authentication failed")
-	}
-
-	authenticated, err := authMap.Authenticate(reqUser, reqPass)
+	attempt, err := h.throttle.reserve(r.Context(), clientKey(r.RemoteAddr))
 	if err != nil {
 		return r.Context(), err
 	}
-	if !authenticated {
+
+	authenticated, err := h.AuthMap().Authenticate(reqUser, reqPass)
+	if err != nil || !authenticated {
+		attempt.failed()
+		if err != nil {
+			return r.Context(), err
+		}
 		return r.Context(), errors.New("authentication failed")
 	}
-	if h.throttle != nil {
-		h.throttle.recordSuccess(key)
-	}
+	attempt.succeeded()
 	return authhttp.ContextWithAuthenticatedPrincipal(r.Context(), reqUser), nil
 }
 
