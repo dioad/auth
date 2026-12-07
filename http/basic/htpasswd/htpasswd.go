@@ -20,8 +20,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"sort"
-	"strings"
 
 	basicauth "github.com/dioad/auth/http/basic"
 	"github.com/mitchellh/go-homedir"
@@ -84,6 +82,9 @@ func updatePassword(path, username, password string, firstOnly bool, o options) 
 		return fmt.Errorf("failed to create directory for htpasswd file: %w", err)
 	}
 
+	if err := basicauth.ValidateUsername(username); err != nil {
+		return err
+	}
 	pair, err := basicauth.NewBasicAuthPairWithPlainPassword(username, password)
 	if err != nil {
 		return fmt.Errorf("failed to hash password: %w", err)
@@ -174,35 +175,11 @@ func readCredentials(path string) (basicauth.AuthMap, [sha256.Size]byte, error) 
 	if err != nil {
 		return nil, [sha256.Size]byte{}, fmt.Errorf("failed to read existing htpasswd file %q: %w", path, err)
 	}
-	if err := validateAuthFile(path, content); err != nil {
-		return nil, [sha256.Size]byte{}, err
+	authMap, err := basicauth.ParseAuthMap(bytes.NewReader(content))
+	if err != nil {
+		return nil, [sha256.Size]byte{}, fmt.Errorf("existing htpasswd file %q: %w", path, err)
 	}
-	return basicauth.LoadBasicAuthFromReader(bytes.NewReader(content)), sha256.Sum256(content), nil
-}
-
-func validateAuthFile(path string, content []byte) error {
-	lines := strings.Split(string(content), "\n")
-	seen := make(map[string]struct{}, len(lines))
-	entries := 0
-	for i, line := range lines {
-		line = strings.TrimSuffix(line, "\r")
-		if line == "" {
-			continue
-		}
-		username, hash, ok := strings.Cut(line, ":")
-		if !ok || username == "" || hash == "" {
-			return fmt.Errorf("existing htpasswd file %q has a malformed entry on line %d", path, i+1)
-		}
-		if _, exists := seen[username]; exists {
-			return fmt.Errorf("existing htpasswd file %q has duplicate username %q", path, username)
-		}
-		seen[username] = struct{}{}
-		entries++
-	}
-	if len(basicauth.LoadBasicAuthFromReader(bytes.NewReader(content))) != entries {
-		return fmt.Errorf("existing htpasswd file %q contains entries that cannot be loaded", path)
-	}
-	return nil
+	return authMap, sha256.Sum256(content), nil
 }
 
 // writeAuthMap serialises authMap as sorted "user:hash" lines and writes it to path
@@ -238,19 +215,7 @@ func writeAuthEntries(f *os.File, authMap basicauth.AuthMap) error {
 		return fmt.Errorf("failed to set htpasswd file permissions: %w", err)
 	}
 
-	users := make([]string, 0, len(authMap))
-	for user := range authMap {
-		users = append(users, user)
-	}
-	sort.Strings(users)
-
-	var writeErr error
-	for _, user := range users {
-		if _, err := fmt.Fprintf(f, "%s:%s\n", user, authMap[user].HashedPassword); err != nil {
-			writeErr = err
-			break
-		}
-	}
+	writeErr := basicauth.WriteAuthMap(f, authMap)
 	if closeErr := f.Close(); closeErr != nil && writeErr == nil {
 		writeErr = closeErr
 	}

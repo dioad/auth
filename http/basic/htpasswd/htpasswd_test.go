@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -331,4 +332,69 @@ func TestSetPassword_LocksOnTheConfiguredSuffix(t *testing.T) {
 			assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 		})
 	}
+}
+
+// TestSetPassword_RefusesUsernamesThatInjectEntries pins the two attacks a
+// crafted username used to make possible: planting an extra account whose hash
+// the caller chose, and duplicating an existing user so every later read of
+// the file fails.
+func TestSetPassword_RefusesUsernamesThatInjectEntries(t *testing.T) {
+	t.Parallel()
+
+	known, err := basicauth.NewBasicAuthPairWithPlainPassword("x", "attacker")
+	require.NoError(t, err)
+
+	tests := []struct {
+		name     string
+		username string
+	}{
+		{"plants a new account", "root:" + known.HashedPassword + "\nbob"},
+		{"duplicates an existing account", testUser + ":" + known.HashedPassword + "\nzed"},
+		{"comment marker", "#bob"},
+		{"oversized", strings.Repeat("a", 70_000)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "htpasswd")
+			require.NoError(t, SetPassword(path, testUser, "real-password"))
+			before, err := os.ReadFile(path)
+			require.NoError(t, err)
+
+			require.ErrorIs(t, SetPassword(path, tt.username, "pw"), basicauth.ErrInvalidUsername)
+			require.ErrorIs(t, CreateFirstAccount(filepath.Join(t.TempDir(), "htpasswd"), tt.username, "pw"), basicauth.ErrInvalidUsername)
+
+			after, err := os.ReadFile(path)
+			require.NoError(t, err)
+			assert.Equal(t, before, after, "a refused username must not touch the file")
+
+			store, err := NewStore(path, basicauth.ServerConfig{})
+			require.NoError(t, err)
+			ok, err := store.Authenticate(testUser, "real-password")
+			require.NoError(t, err)
+			assert.True(t, ok)
+		})
+	}
+}
+
+// TestStore_AcceptsCommentsWrittenByHand checks that the store and
+// basic.LoadBasicAuthFromFile agree on what a valid file is: a comment or an
+// indented entry added with an editor must not take the store offline.
+func TestStore_AcceptsCommentsWrittenByHand(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "htpasswd")
+	pair, err := basicauth.NewBasicAuthPairWithPlainPassword(testUser, "pw")
+	require.NoError(t, err)
+	content := "# managed by hand\n  " + testUser + ":" + pair.HashedPassword + "\n\n"
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+
+	store, err := NewStore(path, basicauth.ServerConfig{})
+	require.NoError(t, err)
+	ok, err := store.Authenticate(testUser, "pw")
+	require.NoError(t, err)
+	assert.True(t, ok)
+
+	_, err = basicauth.LoadBasicAuthFromFile(path)
+	assert.NoError(t, err)
 }
