@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/rs/zerolog"
+
+	"github.com/dioad/auth/authctx"
 )
 
 // maxFormBytes bounds a login or logout form body.
@@ -58,7 +60,9 @@ type loginPage struct {
 }
 
 // Middleware admits requests that carry a live session and, for requests that
-// change state, a CSRF token matching the session's. Everything else gets a
+// change state, a CSRF token matching the session's, and records the session's
+// user as the request's authenticated principal (see
+// authctx.AuthenticatedPrincipalFromContext). Everything else gets a
 // redirect to the login page (for a browser navigating) or a plain 401 with no
 // WWW-Authenticate challenge, so the browser never opens its own credential
 // dialog.
@@ -82,9 +86,9 @@ func (h *Handler) Middleware(next http.Handler) http.Handler {
 		}
 
 		zerolog.Ctx(r.Context()).UpdateContext(func(c zerolog.Context) zerolog.Context {
-			return c.Str("auth_source", "form_session")
+			return c.Str("auth_source", "form_session").Str("principal", s.user)
 		})
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(w, r.WithContext(authctx.ContextWithAuthenticatedPrincipal(r.Context(), s.user)))
 	})
 }
 

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dioad/auth/authctx"
 	"github.com/dioad/auth/http/basic"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -343,4 +344,33 @@ func TestConcurrentLoginAndPasswordChange(t *testing.T) {
 	wg.Wait()
 
 	assert.Equal(t, http.StatusUnauthorized, f.do(request(http.MethodGet, "/api/x", ""), session).Code)
+}
+
+// TestMiddleware_RecordsTheSignedInUserAsThePrincipal checks that a handler
+// behind the middleware can tell which user signed in, so principal-keyed
+// authorization, rate limiting and audit logging work behind form sessions.
+func TestMiddleware_RecordsTheSignedInUserAsThePrincipal(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, formauth.Config{})
+	require.NoError(t, f.store.SetPassword("operator", password))
+
+	rec := f.login("operator", password)
+	require.Equal(t, http.StatusSeeOther, rec.Code)
+	session := cookieNamed(rec, f.forms.SessionCookieName())
+	require.NotNil(t, session)
+
+	var principal string
+	var found bool
+	handler := f.forms.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		principal, found = authctx.AuthenticatedPrincipalFromContext(r.Context())
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	req := request(http.MethodGet, "/api/whoami", "")
+	req.AddCookie(session)
+	out := httptest.NewRecorder()
+	handler.ServeHTTP(out, req)
+
+	require.Equal(t, http.StatusNoContent, out.Code)
+	require.True(t, found)
+	assert.Equal(t, "operator", principal)
 }
