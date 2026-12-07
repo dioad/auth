@@ -56,6 +56,16 @@ const (
 	DefaultExpiryCookieName = "bff_expiry"
 )
 
+// MaxCookieSize is the largest cookie, attributes included, that Set writes.
+// Browsers drop a larger cookie without telling the server, which would end
+// the session as soon as it began.
+const MaxCookieSize = 4096
+
+// ErrCookieTooLarge is returned by CookieSet.Set for a session whose encrypted
+// token does not fit in a cookie, such as an access token carrying many
+// role or group claims.
+var ErrCookieTooLarge = errors.New("session cookie too large")
+
 // Session is the content of a browser session.
 type Session struct {
 	// AccessToken is the OAuth2 access token. It is always set.
@@ -109,7 +119,9 @@ func NewCookieSet(encryptionKey string, token, refresh, expiry oidcmw.CookieConf
 }
 
 // Set encrypts session and writes it to w. The refresh and expiry cookies are
-// only written when session has a refresh token and a known expiry.
+// only written when session has a refresh token and a known expiry. It writes
+// nothing and returns an error wrapping ErrCookieTooLarge when a cookie would
+// exceed MaxCookieSize, rather than let the browser drop it silently.
 func (s *CookieSet) Set(w http.ResponseWriter, session Session) error {
 	if session.AccessToken == "" {
 		return errors.New("session has no access token")
@@ -135,7 +147,11 @@ func (s *CookieSet) Set(w http.ResponseWriter, session Session) error {
 		if err != nil {
 			return fmt.Errorf("failed to encrypt %s cookie: %w", v.cookie.Name, err)
 		}
-		cookies = append(cookies, v.cookie.Cookie(encrypted))
+		cookie := v.cookie.Cookie(encrypted)
+		if size := len(cookie.String()); size > MaxCookieSize {
+			return fmt.Errorf("%w: %s cookie would be %d bytes", ErrCookieTooLarge, v.cookie.Name, size)
+		}
+		cookies = append(cookies, cookie)
 	}
 	for _, cookie := range cookies {
 		http.SetCookie(w, cookie)

@@ -111,6 +111,40 @@ func TestCookieSet_SetGet(t *testing.T) {
 	}
 }
 
+// TestCookieSet_Set_RefusesCookiesBrowsersWouldDrop checks that a token too
+// large for a cookie fails visibly at login instead of being dropped by the
+// browser, which would send the user straight back to login.
+func TestCookieSet_Set_RefusesCookiesBrowsersWouldDrop(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		session browsersession.Session
+		wantErr bool
+	}{
+		{"typical JWT", browsersession.Session{AccessToken: strings.Repeat("a", 2000), RefreshToken: "r"}, false},
+		{"token with many claims", browsersession.Session{AccessToken: strings.Repeat("a", 3500), RefreshToken: "r"}, true},
+		{"large refresh token", browsersession.Session{AccessToken: "a", RefreshToken: strings.Repeat("r", 3500)}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			rr := httptest.NewRecorder()
+			err := newTestCookieSet(t).Set(rr, tt.session)
+			if !tt.wantErr {
+				require.NoError(t, err)
+				for _, c := range rr.Result().Cookies() {
+					assert.LessOrEqual(t, len(c.String()), browsersession.MaxCookieSize)
+				}
+				return
+			}
+			require.ErrorIs(t, err, browsersession.ErrCookieTooLarge)
+			assert.Empty(t, rr.Result().Cookies(), "no part of the session is written")
+		})
+	}
+}
+
 func TestCookieSet_Set_RequiresAccessToken(t *testing.T) {
 	t.Parallel()
 
