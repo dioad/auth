@@ -239,8 +239,11 @@ func writeAuthMap(path string, authMap basicauth.AuthMap) error {
 	return nil
 }
 
-// writeAuthEntries restricts f to its owner, writes authMap's entries to it
-// and closes it.
+// writeAuthEntries restricts f to its owner, writes authMap's entries to it,
+// flushes them to stable storage and closes it. The flush comes before the
+// caller renames f over the credentials file: without it a crash could leave
+// the rename durable but the contents not, and an empty credentials file
+// reads as a service with no accounts yet.
 func writeAuthEntries(f *os.File, authMap basicauth.AuthMap) error {
 	if err := f.Chmod(0o600); err != nil {
 		_ = f.Close()
@@ -248,6 +251,9 @@ func writeAuthEntries(f *os.File, authMap basicauth.AuthMap) error {
 	}
 
 	writeErr := basicauth.WriteAuthMap(f, authMap)
+	if writeErr == nil {
+		writeErr = f.Sync()
+	}
 	if closeErr := f.Close(); closeErr != nil && writeErr == nil {
 		writeErr = closeErr
 	}
