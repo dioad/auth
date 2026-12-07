@@ -57,6 +57,16 @@ jobs:
       - name: Test Race Conditions
         run: go test -race -v ./...
 
+      - name: Coverage floor
+        # The legacy goth-based http/oidc handler and the auth-debug CLI are
+        # not held to the floor.
+        run: >-
+          ./scripts/coverage-floor.sh
+          . ./authctx ./authz ./claimrolemapping ./mapper
+          ./http ./http/basic/... ./http/browsersession ./http/formauth
+          ./http/github ./http/hmac ./http/middleware/... ./http/server
+          ./jwt ./oidc/...
+
   fuzz:
     name: Fuzz
     needs: test

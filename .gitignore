@@ -47,6 +47,7 @@ go.work.sum
 !.golangci.yml
 
 !/scripts/run-examples.sh
+!/scripts/coverage-floor.sh
 !/examples/browser-session/static/
 !/examples/browser-session/static/index.html
 

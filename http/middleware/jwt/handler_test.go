@@ -2,6 +2,7 @@ package jwt
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -165,4 +166,74 @@ func TestHandler_CookieToken(t *testing.T) {
 			require.Equal(t, tt.wantStatus, rr.Code)
 		})
 	}
+}
+
+func TestHandler_Wrap_RejectsUnusableCredentials(t *testing.T) {
+	tests := []struct {
+		name          string
+		authorization string
+		validator     *stubTokenValidator
+	}{
+		{name: "token the validator rejects", authorization: "Bearer bad", validator: &stubTokenValidator{err: errors.New("signature invalid")}},
+		{name: "malformed authorization header", authorization: "Bearer", validator: &stubTokenValidator{}},
+		{name: "non-bearer scheme", authorization: "Basic YWxpY2U6cHc=", validator: &stubTokenValidator{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			req.Header.Set("Authorization", tt.authorization)
+			rr := httptest.NewRecorder()
+
+			called := false
+			NewHandler(tt.validator, "").Wrap(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
+				called = true
+			})).ServeHTTP(rr, req)
+
+			assert.False(t, called, "a presented but unusable credential is never passed through, even without RequireToken")
+			assert.Equal(t, http.StatusUnauthorized, rr.Code)
+		})
+	}
+}
+
+func TestHandler_Wrap_SetsThePrincipalFromTheSubject(t *testing.T) {
+	h := NewHandler(&stubTokenValidator{
+		claims: &jwtvalidator.ValidatedClaims{RegisteredClaims: jwtvalidator.RegisteredClaims{Subject: "alice", Issuer: "https://issuer.example"}},
+	}, "")
+
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set("Authorization", "Bearer "+makeSignedToken(t, gojwt.MapClaims{"sub": "alice"}))
+	rr := httptest.NewRecorder()
+
+	var principal string
+	var registered jwtvalidator.RegisteredClaims
+	h.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		principal, _ = authcontext.AuthenticatedPrincipalFromContext(r.Context())
+		registered, _ = authcontext.AuthenticatedRegisteredClaimsFromContext(r.Context())
+		w.WriteHeader(http.StatusOK)
+	})).ServeHTTP(rr, req)
+
+	require.Equal(t, http.StatusOK, rr.Code)
+	assert.Equal(t, "alice", principal)
+	assert.Equal(t, "https://issuer.example", registered.Issuer)
+}
+
+func TestHandler_Wrap_OpaqueTokenStillAuthenticates(t *testing.T) {
+	// A validator may accept a token whose payload is not a decodable JWT;
+	// failing to read custom claims from it must not fail the request.
+	h := NewHandler(&stubTokenValidator{
+		claims: &jwtvalidator.ValidatedClaims{RegisteredClaims: jwtvalidator.RegisteredClaims{Subject: "alice"}},
+	}, "")
+
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set("Authorization", "Bearer opaque-token")
+	rr := httptest.NewRecorder()
+
+	var hasCustomClaims bool
+	h.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, hasCustomClaims = authcontext.AuthenticatedCustomClaimsFromContext(r.Context())
+		w.WriteHeader(http.StatusOK)
+	})).ServeHTTP(rr, req)
+
+	require.Equal(t, http.StatusOK, rr.Code)
+	assert.False(t, hasCustomClaims)
 }
