@@ -1,6 +1,7 @@
 package basic
 
 import (
+	"context"
 	"errors"
 	"net"
 	"sync"
@@ -58,10 +59,20 @@ type throttleEntry struct {
 	failures    int
 	windowStart time.Time
 	lockedUntil time.Time
+
+	// inFlight counts admitted attempts whose password is still being
+	// checked, and settled, when non-nil, is closed when one of them is.
+	inFlight int
+	settled  chan struct{}
+}
+
+// expired reports whether the entry holds nothing worth keeping at now.
+func (e *throttleEntry) expired(now time.Time, window time.Duration) bool {
+	return e.inFlight == 0 && now.Sub(e.windowStart) > window && !now.Before(e.lockedUntil)
 }
 
 // throttle tracks failed logins per client address. The table is bounded and
-// expired entries are pruned as it fills.
+// expired entries are pruned as it fills. A nil *throttle admits everything.
 type throttle struct {
 	maxFailures int
 	window      time.Duration
@@ -105,46 +116,123 @@ func clientKey(remoteAddr string) string {
 	return host
 }
 
-// reserve admits a login attempt from key, or returns a *ThrottledError if key
-// is locked out. An admitted attempt counts as a failure from the moment it is
-// admitted, so attempts made concurrently cannot all pass the limit before any
-// of them is recorded; recordSuccess forgets it again.
-func (t *throttle) reserve(key string) error {
+// loginAttempt is a login attempt reserve has admitted, whose password is
+// being checked. Settle it with failed or succeeded. A nil *loginAttempt, from
+// a nil *throttle, ignores both.
+type loginAttempt struct {
+	t   *throttle
+	key string
+	e   *throttleEntry
+}
+
+// reserve admits a login attempt from key, waits until it can, or returns a
+// *ThrottledError if key is locked out, or ctx's error if ctx ends first.
+//
+// At most maxFailures attempts from one key are unsettled at once, counting
+// the failures already recorded in the window. Attempts beyond that wait for
+// a verdict instead of being refused, so concurrent guesses cannot outrun the
+// lockout, and a burst of requests with the right password is delayed by one
+// password check rather than turned away.
+func (t *throttle) reserve(ctx context.Context, key string) (*loginAttempt, error) {
+	if t == nil {
+		return nil, nil
+	}
+	for {
+		attempt, settled, err := t.tryReserve(key)
+		if attempt != nil || err != nil {
+			return attempt, err
+		}
+		select {
+		case <-settled:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+}
+
+// tryReserve admits an attempt from key or refuses it, or else returns a
+// channel that is closed when one of key's unsettled attempts is settled.
+func (t *throttle) tryReserve(key string) (*loginAttempt, <-chan struct{}, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
 	now := t.now()
-	e, ok := t.entries[key]
-	if ok && now.Before(e.lockedUntil) {
-		return &ThrottledError{RetryAfter: e.lockedUntil.Sub(now)}
+	e := t.entryLocked(key, now)
+	if now.Before(e.lockedUntil) {
+		return nil, nil, &ThrottledError{RetryAfter: e.lockedUntil.Sub(now)}
 	}
-	if !ok {
-		t.makeRoom(now)
-		e = &throttleEntry{windowStart: now}
-		t.entries[key] = e
-	}
-	if now.Sub(e.windowStart) > t.window {
+	if e.inFlight == 0 && now.Sub(e.windowStart) > t.window {
 		e.failures = 0
 		e.windowStart = now
 	}
-	e.failures++
-	if e.failures >= t.maxFailures {
-		e.lockedUntil = now.Add(t.lockout)
-		e.failures = 0
-		e.windowStart = now
+	if e.failures+e.inFlight < t.maxFailures {
+		e.inFlight++
+		return &loginAttempt{t: t, key: key, e: e}, nil, nil
 	}
-	return nil
+	if e.settled == nil {
+		e.settled = make(chan struct{})
+	}
+	return nil, e.settled, nil
 }
 
-// recordSuccess clears the failure history for key.
-func (t *throttle) recordSuccess(key string) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	delete(t.entries, key)
+// entryLocked returns key's entry, creating it if need be. Callers must hold
+// t.mu.
+func (t *throttle) entryLocked(key string, now time.Time) *throttleEntry {
+	if e, ok := t.entries[key]; ok {
+		return e
+	}
+	t.makeRoom(now)
+	e := &throttleEntry{windowStart: now}
+	t.entries[key] = e
+	return e
+}
+
+// failed records the attempt as a failed login, locking the key out when
+// that reaches the limit.
+func (a *loginAttempt) failed() {
+	a.settle(func(e *throttleEntry, now time.Time) {
+		e.failures++
+		if e.failures >= a.t.maxFailures {
+			e.lockedUntil = now.Add(a.t.lockout)
+			e.failures = 0
+			e.windowStart = now
+		}
+	})
+}
+
+// succeeded clears the key's failures and any lockout.
+func (a *loginAttempt) succeeded() {
+	a.settle(func(e *throttleEntry, _ time.Time) {
+		e.failures = 0
+		e.lockedUntil = time.Time{}
+	})
+}
+
+// settle ends the attempt, applies verdict to its entry, wakes any attempts
+// waiting on the entry, and forgets the entry once nothing refers to it.
+func (a *loginAttempt) settle(verdict func(*throttleEntry, time.Time)) {
+	if a == nil {
+		return
+	}
+	a.t.mu.Lock()
+	defer a.t.mu.Unlock()
+
+	now := a.t.now()
+	a.e.inFlight--
+	verdict(a.e, now)
+	if a.e.settled != nil {
+		close(a.e.settled)
+		a.e.settled = nil
+	}
+	if a.e.inFlight == 0 && a.e.failures == 0 && !now.Before(a.e.lockedUntil) && a.t.entries[a.key] == a.e {
+		delete(a.t.entries, a.key)
+	}
 }
 
 // makeRoom prunes expired entries, and if the table is still full evicts the
-// entry whose window started earliest. Callers must hold t.mu.
+// idle entry whose window started earliest. An entry with attempts in flight
+// is never evicted, so the table can exceed its bound by at most the number
+// of addresses with a password check under way. Callers must hold t.mu.
 func (t *throttle) makeRoom(now time.Time) {
 	if len(t.entries) < maxThrottleEntries {
 		return
@@ -152,15 +240,15 @@ func (t *throttle) makeRoom(now time.Time) {
 	var oldestKey string
 	var oldest time.Time
 	for k, e := range t.entries {
-		if now.Sub(e.windowStart) > t.window && !now.Before(e.lockedUntil) {
+		if e.expired(now, t.window) {
 			delete(t.entries, k)
 			continue
 		}
-		if oldestKey == "" || e.windowStart.Before(oldest) {
+		if e.inFlight == 0 && (oldestKey == "" || e.windowStart.Before(oldest)) {
 			oldestKey, oldest = k, e.windowStart
 		}
 	}
-	if len(t.entries) >= maxThrottleEntries {
+	if len(t.entries) >= maxThrottleEntries && oldestKey != "" {
 		delete(t.entries, oldestKey)
 	}
 }

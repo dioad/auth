@@ -1,6 +1,7 @@
 package basic
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -165,7 +166,9 @@ func TestThrottle_TableIsBounded(t *testing.T) {
 	th := newThrottle(ThrottleConfig{}, time.Now)
 
 	for i := range maxThrottleEntries + 100 {
-		_ = th.reserve("client-" + strconv.Itoa(i))
+		attempt, err := th.reserve(t.Context(), "client-"+strconv.Itoa(i))
+		require.NoError(t, err)
+		attempt.failed()
 	}
 
 	assert.LessOrEqual(t, len(th.entries), maxThrottleEntries)
@@ -195,4 +198,64 @@ func TestHandler_Throttle_ConcurrentAttemptsCannotExceedTheLimit(t *testing.T) {
 	wg.Wait()
 
 	assert.Equal(t, maxFailures, checked, "only MaxFailures passwords may be checked before the lockout")
+}
+
+// TestHandler_Throttle_ConcurrentRightPasswordsAreNotThrottled guards the
+// other side of the limit: a burst of requests with the right password, such
+// as a browser loading a page over HTTP/2 behind a proxy, waits for verdicts
+// instead of being locked out.
+func TestHandler_Throttle_ConcurrentRightPasswordsAreNotThrottled(t *testing.T) {
+	t.Parallel()
+	const maxFailures = 3
+	h, err := NewHandlerWithMap(ServerConfig{Throttle: ThrottleConfig{MaxFailures: maxFailures}}, newTestAuthMap(t, "right"))
+	require.NoError(t, err)
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 3*maxFailures)
+	for range 3 * maxFailures {
+		wg.Go(func() { errs <- loginFrom(h, "192.0.2.1:1", "alice", "right") })
+	}
+	wg.Wait()
+	close(errs)
+
+	for err := range errs {
+		assert.NoError(t, err)
+	}
+	assert.NoError(t, loginFrom(h, "192.0.2.1:1", "alice", "right"), "a request after the burst is admitted")
+	assert.Empty(t, h.throttle.entries, "settled attempts leave nothing behind")
+}
+
+func TestThrottle_WaitingAttemptHonoursItsContext(t *testing.T) {
+	t.Parallel()
+	th := newThrottle(ThrottleConfig{MaxFailures: 1}, time.Now)
+
+	first, err := th.reserve(t.Context(), "client")
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err = th.reserve(ctx, "client")
+	require.ErrorIs(t, err, context.Canceled, "a second attempt waits for the first and gives up with its context")
+
+	first.succeeded()
+	second, err := th.reserve(t.Context(), "client")
+	require.NoError(t, err)
+	second.succeeded()
+}
+
+func TestThrottle_WaitingAttemptsAreRefusedOnceTheLockoutStarts(t *testing.T) {
+	t.Parallel()
+	th := newThrottle(ThrottleConfig{MaxFailures: 1, Lockout: time.Minute}, time.Now)
+
+	first, err := th.reserve(t.Context(), "client")
+	require.NoError(t, err)
+
+	waited := make(chan error, 1)
+	go func() {
+		_, err := th.reserve(t.Context(), "client")
+		waited <- err
+	}()
+	first.failed()
+
+	assert.ErrorIs(t, <-waited, ErrThrottled)
 }
