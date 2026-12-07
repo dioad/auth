@@ -105,36 +105,25 @@ func clientKey(remoteAddr string) string {
 	return host
 }
 
-// check returns a *ThrottledError if key is currently locked out.
-func (t *throttle) check(key string) error {
+// reserve admits a login attempt from key, or returns a *ThrottledError if key
+// is locked out. An admitted attempt counts as a failure from the moment it is
+// admitted, so attempts made concurrently cannot all pass the limit before any
+// of them is recorded; recordSuccess forgets it again.
+func (t *throttle) reserve(key string) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
-	e, ok := t.entries[key]
-	if !ok {
-		return nil
-	}
 	now := t.now()
-	if now.Before(e.lockedUntil) {
+	e, ok := t.entries[key]
+	if ok && now.Before(e.lockedUntil) {
 		return &ThrottledError{RetryAfter: e.lockedUntil.Sub(now)}
 	}
-	return nil
-}
-
-// recordFailure counts a rejected login for key, locking it out when the
-// limit is reached.
-func (t *throttle) recordFailure(key string) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-
-	now := t.now()
-	e, ok := t.entries[key]
 	if !ok {
 		t.makeRoom(now)
 		e = &throttleEntry{windowStart: now}
 		t.entries[key] = e
 	}
-	if now.Sub(e.windowStart) > t.window && !now.Before(e.lockedUntil) {
+	if now.Sub(e.windowStart) > t.window {
 		e.failures = 0
 		e.windowStart = now
 	}
@@ -144,6 +133,7 @@ func (t *throttle) recordFailure(key string) {
 		e.failures = 0
 		e.windowStart = now
 	}
+	return nil
 }
 
 // recordSuccess clears the failure history for key.

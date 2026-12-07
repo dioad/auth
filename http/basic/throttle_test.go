@@ -1,6 +1,7 @@
 package basic
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -164,8 +165,34 @@ func TestThrottle_TableIsBounded(t *testing.T) {
 	th := newThrottle(ThrottleConfig{}, time.Now)
 
 	for i := range maxThrottleEntries + 100 {
-		th.recordFailure("client-" + strconv.Itoa(i))
+		_ = th.reserve("client-" + strconv.Itoa(i))
 	}
 
 	assert.LessOrEqual(t, len(th.entries), maxThrottleEntries)
+}
+
+// TestHandler_Throttle_ConcurrentAttemptsCannotExceedTheLimit is the
+// regression test for checking the lockout before bcrypt and recording the
+// failure after it: every attempt sent at once used to pass the check.
+func TestHandler_Throttle_ConcurrentAttemptsCannotExceedTheLimit(t *testing.T) {
+	t.Parallel()
+	const maxFailures = 3
+	h, err := NewHandlerWithMap(ServerConfig{Throttle: ThrottleConfig{MaxFailures: maxFailures}}, newTestAuthMap(t, "right"))
+	require.NoError(t, err)
+
+	var mu sync.Mutex
+	checked := 0
+	var wg sync.WaitGroup
+	for range 3 * maxFailures {
+		wg.Go(func() {
+			if err := loginFrom(h, "192.0.2.1:1", "alice", "wrong"); !errors.Is(err, ErrThrottled) {
+				mu.Lock()
+				checked++
+				mu.Unlock()
+			}
+		})
+	}
+	wg.Wait()
+
+	assert.Equal(t, maxFailures, checked, "only MaxFailures passwords may be checked before the lockout")
 }

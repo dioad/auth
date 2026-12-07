@@ -153,7 +153,8 @@ func (h *Handler) postLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if wait, blocked := h.throttle.blocked(username); blocked {
+	attempt, wait, admitted := h.throttle.reserve(username)
+	if !admitted {
 		log.Warn().Msg("login refused by throttle")
 		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
 		h.renderLogin(w, r, username, "Too many failed attempts. Try again later.", http.StatusTooManyRequests)
@@ -162,18 +163,18 @@ func (h *Handler) postLogin(w http.ResponseWriter, r *http.Request) {
 
 	ok, err := h.auth.Authenticate(username, password)
 	if err != nil {
+		attempt.withdrawn()
 		log.Error().Err(err).Msg("failed to check local credentials")
 		h.renderLogin(w, r, username, "Sign-in is unavailable right now.", http.StatusServiceUnavailable)
 		return
 	}
 	if !ok {
-		h.throttle.failed(username)
 		log.Warn().Msg("login failed")
 		h.renderLogin(w, r, username, "Incorrect username or password.", http.StatusUnauthorized)
 		return
 	}
 
-	h.throttle.succeeded(username)
+	attempt.succeeded()
 	if err := h.Establish(w, r, username); err != nil {
 		log.Error().Err(err).Msg("failed to start session")
 		h.renderLogin(w, r, username, "Sign-in is unavailable right now.", http.StatusServiceUnavailable)

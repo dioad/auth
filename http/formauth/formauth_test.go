@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -373,4 +374,67 @@ func TestMiddleware_RecordsTheSignedInUserAsThePrincipal(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, out.Code)
 	require.True(t, found)
 	assert.Equal(t, "operator", principal)
+}
+
+// TestLogin_ConcurrentAttemptsCannotExceedThePerUserLimit is the regression
+// test for checking the throttle before bcrypt and recording the failure
+// after it: every attempt sent at once used to pass the check.
+func TestLogin_ConcurrentAttemptsCannotExceedThePerUserLimit(t *testing.T) {
+	t.Parallel()
+	const maxPerUser = 3
+	f := newFixture(t, formauth.Config{Throttle: formauth.ThrottleConfig{MaxPerUser: maxPerUser}})
+
+	requests := make([]*http.Request, 3*maxPerUser)
+	for i := range requests {
+		loginCookie, token := f.loginPage()
+		form := url.Values{"username": {testUser}, "password": {"wrong"}, "csrf_token": {token}}
+		requests[i] = request(http.MethodPost, "/login/", form.Encode())
+		requests[i].AddCookie(loginCookie)
+	}
+
+	var mu sync.Mutex
+	codes := map[int]int{}
+	var wg sync.WaitGroup
+	for _, req := range requests {
+		wg.Go(func() {
+			rec := httptest.NewRecorder()
+			f.server.ServeHTTP(rec, req)
+			mu.Lock()
+			codes[rec.Code]++
+			mu.Unlock()
+		})
+	}
+	wg.Wait()
+
+	assert.Equal(t, maxPerUser, codes[http.StatusUnauthorized], "only MaxPerUser passwords may be checked")
+	assert.Equal(t, len(requests)-maxPerUser, codes[http.StatusTooManyRequests])
+}
+
+// TestLogin_SuccessfulLoginsDoNotTripTheGlobalLimit checks that an attempt
+// counted while its password is checked is uncounted again when it succeeds.
+func TestLogin_SuccessfulLoginsDoNotTripTheGlobalLimit(t *testing.T) {
+	t.Parallel()
+	const maxGlobal = 3
+	f := newFixture(t, formauth.Config{Throttle: formauth.ThrottleConfig{MaxGlobal: maxGlobal}})
+
+	for range maxGlobal + 1 {
+		require.Equal(t, http.StatusSeeOther, f.login(testUser, password).Code)
+	}
+
+	assert.Equal(t, http.StatusUnauthorized, f.login("someone-else", "wrong").Code)
+}
+
+// TestLogin_UncheckableAttemptsDoNotCount checks that an attempt the
+// credentials store could not check is not held against the user.
+func TestLogin_UncheckableAttemptsDoNotCount(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, formauth.Config{Throttle: formauth.ThrottleConfig{MaxPerUser: 1}})
+	good, err := os.ReadFile(f.path)
+	require.NoError(t, err)
+	require.NoError(t, writeFile(f.path, "malformed\n"))
+
+	assert.Equal(t, http.StatusServiceUnavailable, f.login(testUser, password).Code)
+
+	require.NoError(t, writeFile(f.path, string(good)))
+	assert.Equal(t, http.StatusSeeOther, f.login(testUser, password).Code)
 }
