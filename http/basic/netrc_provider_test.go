@@ -51,11 +51,7 @@ func TestNetrcProviderWithClientAuth(t *testing.T) {
 login testuser
 password testpass`
 
-	// Create a ClientAuth instance
-	auth := &ClientAuth{
-		Config:        ClientConfig{},
-		netrcProvider: NewNetrcProviderFromContent(netrcContent),
-	}
+	auth := &ClientAuth{Config: ClientConfig{NetRCFile: writeNetrc(t, netrcContent)}}
 
 	// Create a request
 	req, err := http.NewRequest(http.MethodGet, "http://test.example.com", nil)
@@ -95,10 +91,10 @@ machine example2.com
 login user2
 password pass2`
 
-	// Create two ClientAuth instances with the same netrc provider
-	provider := NewNetrcProviderFromContent(netrcContent)
-	auth1 := &ClientAuth{Config: ClientConfig{}, netrcProvider: provider}
-	auth2 := &ClientAuth{Config: ClientConfig{}, netrcProvider: provider}
+	// Create two ClientAuth instances reading the same netrc file
+	path := writeNetrc(t, netrcContent)
+	auth1 := &ClientAuth{Config: ClientConfig{NetRCFile: path}}
+	auth2 := &ClientAuth{Config: ClientConfig{NetRCFile: path}}
 
 	// Create requests for different hosts
 	req1, _ := http.NewRequest(http.MethodGet, "http://example1.com", nil)
