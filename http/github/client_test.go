@@ -1,0 +1,82 @@
+package github
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"testing"
+
+	"github.com/cli/oauth/api"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestClientAuth_AddAuth(t *testing.T) {
+	t.Parallel()
+
+	req := httptest.NewRequest(http.MethodGet, "https://api.example/", nil)
+	require.NoError(t, ClientAuth{Config: ClientConfig{AccessToken: testValidToken}}.AddAuth(req))
+	assert.Equal(t, "bearer "+testValidToken, req.Header.Get("Authorization"))
+}
+
+func TestClientAuth_AddAuth_ReportsAnUnresolvableToken(t *testing.T) {
+	t.Parallel()
+
+	req := httptest.NewRequest(http.MethodGet, "https://api.example/", nil)
+	cfg := ClientConfig{AccessTokenFile: filepath.Join(t.TempDir(), "missing.json")}
+	require.Error(t, ClientAuth{Config: cfg}.AddAuth(req))
+	assert.Empty(t, req.Header.Get("Authorization"))
+}
+
+func TestClientAuth_HTTPClient_SendsTheToken(t *testing.T) {
+	t.Parallel()
+
+	var got string
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		got = r.Header.Get("Authorization")
+	}))
+	t.Cleanup(server.Close)
+
+	resp, err := ClientAuth{Config: ClientConfig{AccessToken: testValidToken}}.HTTPClient().Get(server.URL)
+	require.NoError(t, err)
+	require.NoError(t, resp.Body.Close())
+	assert.Equal(t, "Bearer "+testValidToken, got)
+}
+
+func TestTokenRoundTripper_WithoutSourceSendsNoToken(t *testing.T) {
+	t.Parallel()
+
+	var got string
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		got = r.Header.Get("Authorization")
+	}))
+	t.Cleanup(server.Close)
+
+	resp, err := (&http.Client{Transport: &TokenRoundTripper{Base: server.Client().Transport}}).Get(server.URL)
+	require.NoError(t, err)
+	require.NoError(t, resp.Body.Close())
+	assert.Empty(t, got)
+}
+
+func TestResolveAccessToken_FromFile(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "token.json")
+	require.NoError(t, SaveAccessTokenToFile(&api.AccessToken{Token: testValidToken}, path))
+
+	token, err := ResolveAccessToken(ClientConfig{AccessTokenFile: path})
+	require.NoError(t, err)
+	assert.Equal(t, testValidToken, token)
+}
+
+func TestResolveAccessToken_EnvironmentFallsBackWhenUnset(t *testing.T) {
+	t.Setenv("GH_TEST_TOKEN_UNSET", "")
+
+	token, err := ResolveAccessToken(ClientConfig{
+		AccessToken:                      "static-token",
+		EnableAccessTokenFromEnvironment: true,
+		EnvironmentVariableName:          "GH_TEST_TOKEN_UNSET",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "static-token", token)
+}
