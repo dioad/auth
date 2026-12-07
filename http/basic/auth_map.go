@@ -41,10 +41,17 @@ var unknownUserHash = sync.OnceValue(func() []byte {
 	return hash
 })
 
-// AddUserWithPlainPassword if user already exists it will over ride it.
-func (m AuthMap) AddUserWithPlainPassword(user, password string) {
-	authPair, _ := NewBasicAuthPairWithPlainPassword(user, password)
-	m[user] = authPair
+// AddUserWithPlainPassword hashes password and stores it for user, replacing
+// any existing entry. It changes nothing and returns an error for a user that
+// fails ValidateUsername or a password bcrypt cannot hash, such as one longer
+// than 72 bytes.
+func (m AuthMap) AddUserWithPlainPassword(user, password string) error {
+	pair, err := NewBasicAuthPairWithPlainPassword(user, password)
+	if err != nil {
+		return err
+	}
+	m[user] = pair
+	return nil
 }
 
 // AddUserWithHashedPassword if user already exists it will over ride it.
