@@ -56,7 +56,8 @@ func mustNewClient(httpClient *http.Client) *github.Client {
 }
 
 // AuthenticateToken verifies the provided GitHub access token against the GitHub API.
-// It also fetches additional user information if the token is valid.
+// It also fetches additional user information if the token is valid. Both
+// requests go to a.Client's BaseURL.
 func (a *Authenticator) AuthenticateToken(accessToken string) (*authctx.GitHubUserInfo, error) {
 	_, response, err := a.Client.Authorizations.Check(context.Background(), a.Config.ClientID, accessToken)
 	if err != nil {
@@ -67,8 +68,11 @@ func (a *Authenticator) AuthenticateToken(accessToken string) (*authctx.GitHubUs
 		return nil, fmt.Errorf("failed to authenticate token: %s", response.Status)
 	}
 
-	// get some info
-	u, err := FetchUserInfo(accessToken)
+	client, err := userClient(accessToken, a.Client.BaseURL())
+	if err != nil {
+		return nil, err
+	}
+	u, err := fetchUserInfo(context.Background(), client)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch user info: %w", err)
 	}

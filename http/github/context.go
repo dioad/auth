@@ -15,19 +15,36 @@ import (
 // FetchUserInfo retrieves GitHub user information using the provided access token.
 // It fetches basic profile info and the primary email address.
 func FetchUserInfo(accessToken string) (*authctx.GitHubUserInfo, error) {
-	t := &TokenSource{AccessToken: accessToken}
-	oauthClient := oauth2.NewClient(context.Background(), t)
-	client, err := github.NewClient(github.WithHTTPClient(oauthClient))
+	client, err := userClient(accessToken, "")
+	if err != nil {
+		return nil, err
+	}
+	return fetchUserInfo(context.Background(), client)
+}
+
+// userClient returns a GitHub API client that acts as the owner of
+// accessToken, against baseURL or, when empty, the public GitHub API.
+func userClient(accessToken, baseURL string) (*github.Client, error) {
+	opts := []github.ClientOptionsFunc{
+		github.WithHTTPClient(oauth2.NewClient(context.Background(), &TokenSource{AccessToken: accessToken})),
+	}
+	if baseURL != "" {
+		opts = append(opts, github.WithURLs(&baseURL, nil))
+	}
+	client, err := github.NewClient(opts...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create github client: %w", err)
 	}
+	return client, nil
+}
 
-	u, _, err := client.Users.Get(context.Background(), "")
+func fetchUserInfo(ctx context.Context, client *github.Client) (*authctx.GitHubUserInfo, error) {
+	u, _, err := client.Users.Get(ctx, "")
 	if err != nil {
 		return nil, err
 	}
 
-	emails, _, err := client.Users.ListEmails(context.Background(), &github.ListOptions{PerPage: 10})
+	emails, _, err := client.Users.ListEmails(ctx, &github.ListOptions{PerPage: 10})
 	if err != nil {
 		return nil, err
 	}
