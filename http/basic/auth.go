@@ -24,7 +24,12 @@ type BasicAuthPair struct {
 }
 
 // NewBasicAuthPairWithPlainPassword hashes password and returns a BasicAuthPair for user.
+// It returns an error wrapping ErrInvalidUsername for a user that cannot be
+// stored in an htpasswd-style file; see ValidateUsername.
 func NewBasicAuthPairWithPlainPassword(user, password string) (BasicAuthPair, error) {
+	if err := ValidateUsername(user); err != nil {
+		return BasicAuthPair{}, err
+	}
 	hashedPassword, err := hashPassword(password)
 	if err != nil {
 		return BasicAuthPair{}, err
@@ -120,7 +125,7 @@ func LoadBasicAuthFromFile(filePath string) (AuthMap, error) {
 	if stat.Mode() != 0600 && stat.Mode() != 0400 {
 		return nil, fmt.Errorf("error: basic auth file permissions are too open %v for %s, should be 0600 or 0400", stat.Mode(), filePathClean)
 	}
-	authMap, parseErr := parseBasicAuth(bufio.NewScanner(f))
+	authMap, parseErr := ParseAuthMap(f)
 
 	if err := f.Close(); err != nil {
 		return authMap, fmt.Errorf("failed to close basic auth file %s: %w", filePathClean, err)
@@ -145,9 +150,9 @@ func LoadBasicAuthFromFileOrEmpty(filePath string) (AuthMap, error) {
 	return authMap, err
 }
 
-// ErrMalformedLine is returned by LoadBasicAuthFromFile for a line that is
-// not blank, not a "#" comment, and not of the form "user:hash" with both
-// parts non-empty.
+// ErrMalformedLine is returned by ParseAuthMap and LoadBasicAuthFromFile for
+// a line that is not blank, not a "#" comment, and not a "user:hash" entry
+// whose user passes ValidateUsername.
 var ErrMalformedLine = errors.New("malformed basic auth line")
 
 // LoadBasicAuthFromReader reads htpasswd-style "user:hash" lines from reader
@@ -170,30 +175,6 @@ func LoadBasicAuthFromScanner(scanner *bufio.Scanner) AuthMap {
 		}
 	}
 	return userMap
-}
-
-// parseBasicAuth reads htpasswd-style lines like LoadBasicAuthFromScanner,
-// but fails on the first malformed line, naming its line number, and on a
-// read error.
-func parseBasicAuth(scanner *bufio.Scanner) (AuthMap, error) {
-	userMap := make(AuthMap)
-	lineNumber := 0
-	for scanner.Scan() {
-		lineNumber++
-		line := scanner.Text()
-		if isIgnorableLine(line) {
-			continue
-		}
-		user, hash, ok := parseLine(line)
-		if !ok {
-			return nil, fmt.Errorf("line %d: %w", lineNumber, ErrMalformedLine)
-		}
-		userMap.AddUserWithHashedPassword(user, hash)
-	}
-	if err := scanner.Err(); err != nil {
-		return nil, err
-	}
-	return userMap, nil
 }
 
 // parseLine splits a "user:hash" line. It reports false for blank lines,
