@@ -82,7 +82,7 @@ func (h *Handler) AuthRequest(r *http.Request) (stdctx.Context, error) {
 
 	key := clientKey(r.RemoteAddr)
 	if h.throttle != nil {
-		if err := h.throttle.check(key); err != nil {
+		if err := h.throttle.reserve(key); err != nil {
 			return r.Context(), err
 		}
 	}
@@ -93,23 +93,16 @@ func (h *Handler) AuthRequest(r *http.Request) (stdctx.Context, error) {
 	}
 
 	authenticated, err := authMap.Authenticate(reqUser, reqPass)
-
-	if authenticated {
-		if h.throttle != nil {
-			h.throttle.recordSuccess(key)
-		}
-		return authhttp.ContextWithAuthenticatedPrincipal(r.Context(), reqUser), nil
-	}
-
-	if h.throttle != nil {
-		h.throttle.recordFailure(key)
-	}
-
 	if err != nil {
 		return r.Context(), err
 	}
-
-	return r.Context(), errors.New("authentication failed")
+	if !authenticated {
+		return r.Context(), errors.New("authentication failed")
+	}
+	if h.throttle != nil {
+		h.throttle.recordSuccess(key)
+	}
+	return authhttp.ContextWithAuthenticatedPrincipal(r.Context(), reqUser), nil
 }
 
 // Wrap wraps an HTTP handler with Basic authentication middleware.

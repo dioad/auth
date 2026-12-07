@@ -51,9 +51,20 @@ func newThrottle(cfg ThrottleConfig, now func() time.Time) *throttle {
 	return &throttle{cfg: cfg, now: now, users: make(map[string][]time.Time)}
 }
 
-// blocked reports whether a login for user must be refused now and, if so,
-// how long until it may be tried again.
-func (t *throttle) blocked(user string) (time.Duration, bool) {
+// attempt is a login attempt that reserve has counted as a failure until it
+// is known to have been anything else.
+type attempt struct {
+	t    *throttle
+	user string
+	at   time.Time
+}
+
+// reserve admits a login attempt for user, or reports how long until one may
+// be tried again. An admitted attempt counts as a failure from the moment it
+// is admitted, so attempts made concurrently cannot all pass the limits
+// before any of them is recorded. Resolve it with succeeded or withdrawn; a
+// failed attempt needs nothing further.
+func (t *throttle) reserve(user string) (attempt, time.Duration, bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
@@ -68,34 +79,58 @@ func (t *throttle) blocked(user string) (time.Duration, bool) {
 
 	switch {
 	case len(userFailures) >= t.cfg.MaxPerUser:
-		return userFailures[len(userFailures)-t.cfg.MaxPerUser].Add(t.cfg.Window).Sub(now), true
+		return attempt{}, userFailures[len(userFailures)-t.cfg.MaxPerUser].Add(t.cfg.Window).Sub(now), false
 	case len(t.global) >= t.cfg.MaxGlobal:
-		return t.global[len(t.global)-t.cfg.MaxGlobal].Add(t.cfg.Window).Sub(now), true
+		return attempt{}, t.global[len(t.global)-t.cfg.MaxGlobal].Add(t.cfg.Window).Sub(now), false
 	}
-	return 0, false
+
+	t.global = append(t.global, now)
+	if t.trackLocked(user, now) {
+		t.users[user] = append(userFailures, now)
+	}
+	return attempt{t: t, user: user, at: now}, 0, true
 }
 
-// failed records a failed login for user.
-func (t *throttle) failed(user string) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
+// trackLocked reports whether user's failures can be recorded, making room
+// among idle usernames if need be.
+func (t *throttle) trackLocked(user string, now time.Time) bool {
+	if _, tracked := t.users[user]; tracked || len(t.users) < t.cfg.MaxTracked {
+		return true
+	}
+	t.dropIdleLocked(now)
+	return len(t.users) < t.cfg.MaxTracked
+}
 
-	now := t.now()
-	t.global = append(prune(t.global, now, t.cfg.Window), now)
-	if _, tracked := t.users[user]; !tracked && len(t.users) >= t.cfg.MaxTracked {
-		t.dropIdleLocked(now)
-		if len(t.users) >= t.cfg.MaxTracked {
-			return
+// succeeded forgets the user's failures and withdraws the attempt from the
+// global count, so successful logins never add up to a global lockout.
+func (a attempt) succeeded() {
+	a.t.mu.Lock()
+	defer a.t.mu.Unlock()
+	delete(a.t.users, a.user)
+	a.t.global = withoutOne(a.t.global, a.at)
+}
+
+// withdrawn uncounts an attempt that neither failed nor succeeded, such as
+// one the credentials store could not check.
+func (a attempt) withdrawn() {
+	a.t.mu.Lock()
+	defer a.t.mu.Unlock()
+	a.t.global = withoutOne(a.t.global, a.at)
+	if failures := withoutOne(a.t.users[a.user], a.at); len(failures) > 0 {
+		a.t.users[a.user] = failures
+	} else {
+		delete(a.t.users, a.user)
+	}
+}
+
+// withoutOne returns failures with one entry equal to at removed.
+func withoutOne(failures []time.Time, at time.Time) []time.Time {
+	for i, f := range failures {
+		if f.Equal(at) {
+			return append(failures[:i:i], failures[i+1:]...)
 		}
 	}
-	t.users[user] = append(prune(t.users[user], now, t.cfg.Window), now)
-}
-
-// succeeded forgets user's failures.
-func (t *throttle) succeeded(user string) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	delete(t.users, user)
+	return failures
 }
 
 func (t *throttle) dropIdleLocked(now time.Time) {
