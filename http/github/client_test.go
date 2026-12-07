@@ -80,3 +80,62 @@ func TestResolveAccessToken_EnvironmentFallsBackWhenUnset(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "static-token", token)
 }
+
+// TestClientAuth_AddAuth_AcceptsShortTokens is the regression test for
+// logging a token prefix by slicing it, which panicked below eight bytes.
+func TestClientAuth_AddAuth_AcceptsShortTokens(t *testing.T) {
+	t.Parallel()
+
+	req := httptest.NewRequest(http.MethodGet, "https://api.example/", nil)
+	require.NotPanics(t, func() {
+		require.NoError(t, ClientAuth{Config: ClientConfig{AccessToken: "abc"}}.AddAuth(req))
+	})
+	assert.Equal(t, "bearer abc", req.Header.Get("Authorization"))
+}
+
+func TestClientAuth_AddAuth_ReplacesAnExistingAuthorization(t *testing.T) {
+	t.Parallel()
+
+	req := httptest.NewRequest(http.MethodGet, "https://api.example/", nil)
+	req.Header.Set("Authorization", "Basic stale")
+	require.NoError(t, ClientAuth{Config: ClientConfig{AccessToken: testValidToken}}.AddAuth(req))
+	assert.Equal(t, []string{"bearer " + testValidToken}, req.Header.Values("Authorization"))
+}
+
+func TestClientAuth_Token_PicksUpARewrittenTokenFile(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "token.json")
+	auth := ClientAuth{Config: ClientConfig{AccessTokenFile: path}}
+	for _, want := range []string{"first-token", "second-token"} {
+		require.NoError(t, SaveAccessTokenToFile(&api.AccessToken{Token: want}, path))
+		token, err := auth.Token()
+		require.NoError(t, err)
+		assert.Equal(t, want, token.AccessToken)
+	}
+}
+
+func TestTokenRoundTripper_DoesNotModifyCallerRequest(t *testing.T) {
+	t.Parallel()
+
+	var sent *http.Request
+	rt := &TokenRoundTripper{
+		Source: ClientAuth{Config: ClientConfig{AccessToken: testValidToken}},
+		Base: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			sent = r
+			return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody, Request: r}, nil
+		}),
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "https://api.example/", nil)
+	resp, err := rt.RoundTrip(req)
+	require.NoError(t, err)
+	require.NoError(t, resp.Body.Close())
+
+	assert.Empty(t, req.Header.Get("Authorization"))
+	assert.Equal(t, "Bearer "+testValidToken, sent.Header.Get("Authorization"))
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
