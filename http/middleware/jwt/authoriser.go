@@ -7,21 +7,48 @@ import (
 	"net/http"
 	"strings"
 
+	gojwt "github.com/golang-jwt/jwt/v5"
+	"github.com/rs/zerolog"
+
+	"github.com/dioad/auth/authctx"
 	"github.com/dioad/auth/jwt"
 )
 
-// ClaimsAuthoriser checks if the request satisfies a claim predicate.
+// ClaimsAuthoriser admits a request only when the claims of its validated
+// token satisfy Predicate. It runs after Handler, which records the
+// authenticated principal and the token's claims in the request context.
 type ClaimsAuthoriser struct {
 	Predicate jwt.ClaimPredicate
 }
 
-// Wrap creates middleware that checks if request satisfies the predicate.
+// Wrap returns middleware that answers 401 when the request has no
+// authenticated principal, 403 when its claims do not satisfy a.Predicate or
+// a.Predicate is nil, and otherwise calls next. A token whose claims could not
+// be read is judged on no claims at all.
 func (a *ClaimsAuthoriser) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Placeholder: In a real implementation, we'd extract MapClaims from context
-		// and use a.Predicate.Validate(claims)
+		if _, ok := authctx.AuthenticatedPrincipalFromContext(r.Context()); !ok {
+			http.Error(w, "Unauthorized: no authenticated principal", http.StatusUnauthorized)
+			return
+		}
+
+		claims, _ := authctx.AuthenticatedCustomClaimsFromContext(r.Context())
+		if a.Predicate == nil || !a.Predicate.Validate(gojwt.MapClaims(claims)) {
+			zerolog.Ctx(r.Context()).Warn().Stringer("claim_predicate", a).Msg("token claims do not satisfy the required predicate")
+			http.Error(w, "Forbidden: insufficient permissions", http.StatusForbidden)
+			return
+		}
+
 		next.ServeHTTP(w, r)
 	})
+}
+
+// String describes the predicate a enforces.
+func (a *ClaimsAuthoriser) String() string {
+	if a.Predicate == nil {
+		return "<none>"
+	}
+	return a.Predicate.String()
 }
 
 // ResourceAuthoriser handles resource-level permissions (scopes).
