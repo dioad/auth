@@ -106,12 +106,12 @@ func ExampleAddValidatorCheck() {
 	// map[jwt-validators:ok]
 }
 
-// ExampleRateLimiter limits each caller of an API to its own request rate.
+// ExampleNewRateLimiter limits each caller of an API to its own request rate.
 // The limiter goes after the authentication chain, so that it keys a request
 // by the principal the chain found. Here there is no authentication, so the
 // key is the address of the connection, whatever forwarding headers say.
-func ExampleRateLimiter() {
-	limit, err := server.RateLimiter(
+func ExampleNewRateLimiter() {
+	limiter, err := server.NewRateLimiter(
 		server.RateLimitConfig{RPS: 1, Burst: 2},
 		zerolog.Nop(),
 		prometheus.NewRegistry(),
@@ -121,7 +121,9 @@ func ExampleRateLimiter() {
 		return
 	}
 
-	api := limit(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	defer limiter.Stop()
+
+	api := limiter.Middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = fmt.Fprintln(w, "hello")
 	}))
 

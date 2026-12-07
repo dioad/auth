@@ -13,6 +13,10 @@ import (
 	nethttp "github.com/dioad/net/http"
 )
 
+// The defaults are a circuit breaker, not a quota: high enough that no
+// legitimate caller, including a busy service-to-service client, notices them,
+// and low enough to cut off a runaway loop before it starves everyone else.
+// Set RateLimitConfig.RPS and Burst for a real per-caller quota.
 const (
 	// DefaultRateLimitRPS is the per-principal request rate applied when
 	// RateLimitConfig.RPS is zero.
@@ -23,7 +27,7 @@ const (
 )
 
 // RateLimitConfig configures the per-principal request rate limiter built by
-// RateLimiter. It is meant to be squashed into a service config so the keys
+// NewRateLimiter. It is meant to be squashed into a service config so the keys
 // stay flat (rate-limit-rps and so on).
 type RateLimitConfig struct {
 	// RPS is the sustained per-principal request rate. Zero selects
@@ -51,7 +55,7 @@ func (c RateLimitConfig) Check(findings *configcheck.Collector) {
 	}
 }
 
-// RateLimitOption configures RateLimiter.
+// RateLimitOption configures NewRateLimiter.
 type RateLimitOption func(*rateLimitOptions)
 
 type rateLimitOptions struct {
@@ -104,26 +108,33 @@ func principalKey(r *http.Request, resolver *nethttp.ClientIPResolver) (string, 
 	return resolver.ClientIP(r), nil
 }
 
-// RateLimiter returns a middleware that limits each principal to the request
-// rate in cfg, keyed by PrincipalKey, or a pass-through when cfg disables the
-// limiter. It logs to logger and registers its metrics with registerer; a nil
+// RateLimiter limits each principal to a request rate. A limiter that is not
+// disabled keeps a background task that forgets idle principals; Stop ends it.
+type RateLimiter struct {
+	middleware nethttp.Middleware
+	stop       func()
+}
+
+// NewRateLimiter returns a limiter that holds each principal to the request
+// rate in cfg, keyed by PrincipalKey, or a pass-through when cfg disables it.
+// It logs to logger and registers its metrics with registerer; a nil
 // registerer selects the default one, which only one limiter in a process can
 // usefully share.
 //
-// It must run after token validation and principal extraction, so place it
-// after the result of APIMiddlewares. Ahead of them no request has a
+// Its Middleware must run after token validation and principal extraction, so
+// place it after the result of APIMiddlewares. Ahead of them no request has a
 // principal yet, and every caller is keyed by address instead.
 //
-// The limiter keeps a background cleanup task for as long as the process
-// runs, so build one per server rather than one per request or route.
-func RateLimiter(cfg RateLimitConfig, logger zerolog.Logger, registerer prometheus.Registerer, opts ...RateLimitOption) (nethttp.Middleware, error) {
+// Build one limiter per server, not per request or route, and Stop it when the
+// server shuts down.
+func NewRateLimiter(cfg RateLimitConfig, logger zerolog.Logger, registerer prometheus.Registerer, opts ...RateLimitOption) (*RateLimiter, error) {
 	findings := configcheck.NewCollector()
 	cfg.Check(findings)
 	if err := findings.Err(); err != nil {
 		return nil, fmt.Errorf("invalid rate limit config: %w", err)
 	}
 	if cfg.Disable {
-		return func(next http.Handler) http.Handler { return next }, nil
+		return &RateLimiter{middleware: func(next http.Handler) http.Handler { return next }, stop: func() {}}, nil
 	}
 
 	var options rateLimitOptions
@@ -147,5 +158,18 @@ func RateLimiter(cfg RateLimitConfig, logger zerolog.Logger, registerer promethe
 	if registerer != nil {
 		limiterOpts = append(limiterOpts, nethttp.WithRateLimiterRegistry(registerer))
 	}
-	return nethttp.NewRateLimiter(limiterOpts...).Middleware, nil
+	limiter := nethttp.NewRateLimiter(limiterOpts...)
+	return &RateLimiter{middleware: limiter.Middleware, stop: limiter.Stop}, nil
+}
+
+// Middleware limits the requests that pass through it to next.
+func (l *RateLimiter) Middleware(next http.Handler) http.Handler {
+	return l.middleware(next)
+}
+
+// Stop ends the limiter's background task. Requests still pass through its
+// Middleware afterwards, and are still limited, but idle principals are no
+// longer forgotten. It is safe to call more than once.
+func (l *RateLimiter) Stop() {
+	l.stop()
 }
