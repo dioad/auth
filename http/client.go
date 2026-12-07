@@ -10,21 +10,17 @@ import (
 	"github.com/dioad/auth/http/hmac"
 )
 
-// NewRequestModifier returns a request modifier function that applies auth credentials and netrc
-// credentials to outgoing requests. It is designed for use with github.com/dioad/net/http.ClientConfig.RequestModifier.
+// NewRequestModifier returns a request modifier that adds the credentials cfg
+// configures to each outgoing request. When cfg configures none, it adds the
+// netrc credentials for the request's host instead, so netrc never overrides
+// configured GitHub, Basic or HMAC credentials. It is designed for use with
+// github.com/dioad/net/http.ClientConfig.RequestModifier.
 func NewRequestModifier(cfg ClientConfig) func(*http.Request) error {
-	return func(req *http.Request) error {
-		if !generics.IsZeroValue(cfg) {
-			ac := NewClientAuth(cfg)
-			if ac != nil {
-				if err := ac.AddAuth(req); err != nil {
-					return err
-				}
-			}
-		}
-		basic.AddCredentials(req)
-		return nil
+	auth := NewClientAuth(cfg)
+	if auth == nil {
+		auth = &basic.ClientAuth{}
 	}
+	return auth.AddAuth
 }
 
 // NewClientAuth returns a ClientAuth implementation based on the provided configuration.

@@ -25,14 +25,37 @@ type netrcLine struct {
 	password string
 }
 
-// NetrcProvider manages netrc credentials and their loading.
-// It encapsulates the state for loading and parsing netrc files,
-// allowing for multiple independent instances with different configurations.
-// This resolves the global state issue that made testing difficult.
+// NetrcProvider reads a netrc file once, on first use, and looks up
+// credentials in it by host. It is safe for concurrent use.
 type NetrcProvider struct {
+	path  string
 	once  sync.Once
 	lines []netrcLine
 	err   error
+}
+
+// NewNetrcProvider returns a NetrcProvider that reads the netrc file at path.
+// An empty path selects the file named by the NETRC environment variable, or
+// else .netrc (_netrc on Windows) in the user's home directory. A missing file
+// holds no credentials; it is not an error.
+func NewNetrcProvider(path string) *NetrcProvider {
+	return &NetrcProvider{path: path}
+}
+
+// Lookup returns the login and password of the first entry for host. It
+// reports false when there is none, and an error when the netrc file exists
+// but cannot be read.
+func (p *NetrcProvider) Lookup(host string) (login, password string, ok bool, err error) {
+	p.once.Do(p.readNetrc)
+	if p.err != nil {
+		return "", "", false, p.err
+	}
+	for _, l := range p.lines {
+		if l.machine == host {
+			return l.login, l.password, true, nil
+		}
+	}
+	return "", "", false, nil
 }
 
 var (
@@ -120,10 +143,13 @@ func NewNetrcProviderFromContent(content string) *NetrcProvider {
 
 // readNetrc reads and parses the netrc file for this provider.
 func (p *NetrcProvider) readNetrc() {
-	path, err := netrcPath()
-	if err != nil {
-		p.err = err
-		return
+	path := p.path
+	if path == "" {
+		var err error
+		if path, err = netrcPath(); err != nil {
+			p.err = err
+			return
+		}
 	}
 
 	cleanPath := filepath.Clean(path)
@@ -143,17 +169,11 @@ func (p *NetrcProvider) readNetrc() {
 // AddCredentialsWithProvider fills in the user's credentials for req using the specified provider.
 // The return value reports whether any matching credentials were found.
 func AddCredentialsWithProvider(req *http.Request, provider *NetrcProvider) (added bool) {
-	host := req.URL.Hostname()
-
-	provider.once.Do(provider.readNetrc)
-	for _, l := range provider.lines {
-		if l.machine == host {
-			req.SetBasicAuth(l.login, l.password)
-			return true
-		}
+	login, password, ok, _ := provider.Lookup(req.URL.Hostname())
+	if ok {
+		req.SetBasicAuth(login, password)
 	}
-
-	return false
+	return ok
 }
 
 // AddCredentials fills in the user's credentials for req, if any.

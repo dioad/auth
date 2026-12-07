@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/mitchellh/go-homedir"
 	"golang.org/x/crypto/bcrypt"
@@ -49,52 +50,67 @@ func (p BasicAuthPair) VerifyPassword(password string) (bool, error) {
 	return true, nil
 }
 
-// ClientAuth adds HTTP Basic credentials to outgoing requests, resolving
-// them from Config or, failing that, a netrc file.
+// ClientAuth adds HTTP Basic credentials to outgoing requests.
+//
+// Config.User and Config.Password, when User is set, are sent with every
+// request. Otherwise each request gets the netrc entry for its own host, read
+// from Config.NetRCFile, else the file named by NETRC, else .netrc in the
+// user's home directory; a request to a host without an entry is sent without
+// credentials. A ClientAuth is safe for concurrent use.
 type ClientAuth struct {
-	Config        ClientConfig
-	user          string
-	password      string
-	netrcProvider *NetrcProvider
+	Config ClientConfig
+
+	netrcOnce sync.Once
+	netrc     *NetrcProvider
 }
 
-// HTTPClient returns an *http.Client that authenticates every request with a's credentials.
-func (a *ClientAuth) HTTPClient() *http.Client {
-	return &http.Client{
-		Transport: &RoundTripper{
-			Username: a.user,
-			Password: a.password,
-		},
-	}
-}
-
-// AddAuth sets the Basic auth header on req, resolving credentials from
-// a.Config.User/Password or, if unset, the matching netrc entry for req's host.
+// AddAuth sets the Basic credentials for req's host on req. It returns an
+// error only when the netrc file exists but cannot be read.
 func (a *ClientAuth) AddAuth(req *http.Request) error {
-	// Initialize netrcProvider if not set
-	if a.netrcProvider == nil {
-		a.netrcProvider = &NetrcProvider{}
+	user, password, ok, err := a.credentials(req.URL.Hostname())
+	if err != nil {
+		return fmt.Errorf("failed to read basic auth credentials: %w", err)
 	}
-
-	if a.user == "" {
-		if a.Config.User != "" {
-			a.user = a.Config.User
-			a.password = a.Config.Password
-		} else {
-			host := req.URL.Hostname()
-
-			a.netrcProvider.once.Do(a.netrcProvider.readNetrc)
-			for _, l := range a.netrcProvider.lines {
-				if l.machine == host {
-					a.user = l.login
-					a.password = l.password
-					break
-				}
-			}
-		}
+	if ok {
+		req.SetBasicAuth(user, password)
 	}
-	req.SetBasicAuth(a.user, a.password)
 	return nil
+}
+
+func (a *ClientAuth) credentials(host string) (user, password string, ok bool, err error) {
+	if a.Config.User != "" {
+		return a.Config.User, a.Config.Password, true, nil
+	}
+	a.netrcOnce.Do(func() { a.netrc = NewNetrcProvider(a.Config.NetRCFile) })
+	return a.netrc.Lookup(host)
+}
+
+// Transport returns an http.RoundTripper that adds a's credentials to a copy
+// of each request before sending it with base, or http.DefaultTransport when
+// base is nil.
+func (a *ClientAuth) Transport(base http.RoundTripper) http.RoundTripper {
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	return &clientAuthTransport{auth: a, base: base}
+}
+
+// HTTPClient returns an *http.Client that authenticates every request with a.
+func (a *ClientAuth) HTTPClient() *http.Client {
+	return &http.Client{Transport: a.Transport(nil)}
+}
+
+type clientAuthTransport struct {
+	auth *ClientAuth
+	base http.RoundTripper
+}
+
+func (t *clientAuthTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	req = req.Clone(req.Context())
+	if err := t.auth.AddAuth(req); err != nil {
+		return nil, err
+	}
+	return t.base.RoundTrip(req)
 }
 
 func hashPassword(password string) (string, error) {
