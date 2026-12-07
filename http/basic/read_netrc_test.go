@@ -9,19 +9,20 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestReadNetrc_PropagatesNetrcPathError(t *testing.T) {
+// TestReadNetrc_NoHomeDirectoryMeansNoCredentials covers environments with
+// neither NETRC nor HOME: there is no default netrc file, which is the same as
+// an empty one. The guard must return before reading filepath.Clean(""),
+// the current directory, which would fail with "is a directory".
+func TestReadNetrc_NoHomeDirectoryMeansNoCredentials(t *testing.T) {
 	t.Setenv("NETRC", "")
 	t.Setenv("HOME", "")
+	t.Setenv("USERPROFILE", "")
 
 	p := &NetrcProvider{}
 	p.readNetrc()
 
-	require.Error(t, p.err)
-	// Skipping this guard falls through to os.ReadFile(filepath.Clean("")),
-	// i.e. reading the current directory, which also ends up setting p.err
-	// (a non-IsNotExist "is a directory" error) -- so a bare assert.Error
-	// can't tell the two failure paths apart.
-	assert.ErrorContains(t, p.err, "$HOME is not defined")
+	require.NoError(t, p.err)
+	assert.Empty(t, p.lines)
 }
 
 // TestReadNetrc_MissingFileIsNotAnError covers the os.IsNotExist guard: a
