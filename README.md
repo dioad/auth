@@ -1,81 +1,103 @@
 # dioad/auth
 
-Authentication and authorization helpers for Go services, including OIDC client utilities, JWT validation helpers, HTTP middleware, and TLS configuration helpers.
+Authentication and authorization for Go services: OIDC clients and token
+validation, HTTP middleware for machine and browser callers, local
+credentials, and a principal-and-role model to authorize against.
+
+```bash
+go get github.com/dioad/auth
+```
+
+Every package documents itself on
+[pkg.go.dev](https://pkg.go.dev/github.com/dioad/auth), and the examples
+named below are runnable `Example` tests: their code is checked by
+`go test`, so it matches the current API.
+
+## Choose a package
+
+| You want to… | Use | Start with |
+|---|---|---|
+| Protect an API with bearer tokens from one or more identity providers | `http/server` | `ExampleOAuth2ValidatorHandler`, `APIMiddlewares` |
+| Turn validated claims into a principal with roles | `claimrolemapping`, `http/middleware` | `ExampleBuildPrincipalExtractor`, `ExamplePrincipalExtractionHandler` |
+| Authorize a principal | `authz` | `ExampleCheck_roleAuthorizer`, `ExampleResolveScope` |
+| Limit each caller's request rate | `http/server` | `ExampleNewRateLimiter` |
+| Sign a browser in with OIDC and keep tokens server-side (BFF) | `http/browsersession` | `ExampleNewApp`, `ExampleCookieSet` |
+| Sign a browser in with a local username and password | `http/formauth`, `http/basic/htpasswd` | `ExampleHandler_Middleware`, `ExampleStore` |
+| Accept HTTP Basic credentials | `http/basic` | `ExampleHandler_Wrap` |
+| Sign or verify requests with a shared HMAC key | `http/hmac` | `Example`, `ExampleClientAuth_AddAuth` |
+| Call another service with a token from your identity provider | `oidc` | `ExampleNewIdentityClient` |
+| Sign a user in to a CLI with the device flow | `oidc` | `ExampleNewDeviceCodeUI` |
+| Authenticate a workload on GitHub Actions, AWS or Fly.io | `oidc/githubactions`, `oidc/aws`, `oidc/flyio` | `ExamplePrincipalSource` in each |
+| Send Basic credentials, from config or netrc, on outgoing requests | `http/basic` | `ExampleClientAuth_Transport` |
 
 ## Packages
 
-- `oidc`: OpenID Connect client, token sources, and validation helpers (Keycloak, GitHub Actions, AWS, Fly.io). See [Auth Debug Utility](cmd/auth-debug/README.md) for a tool to inspect tokens on these platforms.
-- `jwt`: Token validation helpers and claim predicates, plus composable multi-validator support.
-- `http`: HTTP authentication middleware for Basic, GitHub App, and HMAC signatures, plus JWT/OIDC wiring helpers.
-- `tls`: TLS configuration helpers for clients and servers (cert loading, client auth).
+**Identity and authorization**
 
-## OIDC quick start (token validation)
+- `.` (`auth`): the `PrincipalContext` a request is authorized as, and the
+  `PrincipalExtractor` port that builds it from validated credentials.
+- `authctx`: context accessors for what authentication middleware found.
+- `authz`: authorization decisions over a principal, its roles and scopes.
+- `claimrolemapping`, `mapper`: configuration-driven mapping from token
+  claims to roles.
 
-```go
-endpoint, _ := oidc.NewEndpoint("https://issuer.example")
-client := oidc.NewClient(
-    endpoint,
-    oidc.WithKeyFunc(func(ctx context.Context) (interface{}, error) {
-        return &publicKey, nil
-    }),
-)
+**Tokens**
 
-claims, err := client.ValidateToken(ctx, tokenString, []string{"audience"})
+- `jwt`: JWT validation and composable claim predicates.
+- `oidc`: OIDC client, discovery, token sources, validators, readiness
+  probes and the device flow.
+- `oidc/githubactions`, `oidc/aws`, `oidc/flyio`: workload identity token
+  sources and principal sources for each platform.
+
+**HTTP**
+
+- `http/server`: the authentication chain for an API, readiness checks and a
+  per-principal rate limiter, as `dioad/net/http` server options.
+- `http/middleware`, `http/middleware/jwt`: principal extraction and bearer
+  JWT middleware.
+- `http/middleware/oidc`: browser OIDC login with cookie sessions;
+  `BrowserConfig` is its validated configuration.
+- `http/browsersession`: the backend-for-frontend arrangement of that login,
+  with encrypted session cookies.
+- `http/formauth`: login form and server-side sessions for local accounts.
+- `http/basic`, `http/basic/htpasswd`: HTTP Basic authentication, and safe
+  management of its bcrypt credentials file.
+- `http/hmac`, `http/github`: HMAC request signing and GitHub token
+  authentication.
+- `http`: selects one of the above from a `ServerConfig`.
+- `http/oidc`: legacy goth-based login; prefer `http/browsersession` or
+  `http/middleware/oidc`.
+
+**Testing**
+
+- `testutil`: a mock OIDC identity provider served over HTTP.
+- `oidc` takes `WithHTTPClient`, `WithClock`, `WithKeyFunc` and
+  `WithJWKSProvider` options so tests need neither a network nor a real
+  clock.
+
+## Programs
+
+- [`examples/`](examples): complete, runnable services: an
+  [API with role checks](examples/api-auth), a
+  [browser session](examples/browser-session),
+  [service-to-service calls](examples/service-to-service),
+  [OIDC token validation](examples/oidc-auth) and
+  [GitHub Actions OIDC](examples/githubactions-oidc). CI starts each one
+  and checks its behaviour with `scripts/run-examples.sh`.
+- [`cmd/auth-debug`](cmd/auth-debug/README.md): detects the platform it runs
+  on, fetches an OIDC token and prints its claims.
+
+## Development
+
+Before committing, run:
+
+```bash
+go build ./...
+go fix ./...
+go fmt ./...
+go vet ./...
+go test -race ./...
 ```
 
-## HTTP middleware quick start
-
-```go
-handler, _ := authhttp.NewHandler(&authhttp.ServerConfig{
-    HMACAuthConfig: hmac.Config{Secret: "shared-secret"},
-})
-
-http.Handle("/secure", handler.Wrap(myHandler))
-```
-
-## Browser OIDC shared configuration
-
-For interactive browser login flows, use `http/middleware/oidc.BrowserConfig` as a reusable config contract.
-
-```go
-browser := oidcmw.BrowserConfig{
-    Issuer:       "https://issuer.example",
-    ClientID:     "console-ui",
-    ClientSecret: "redacted",
-    RedirectURI:  "https://console.example/auth/callback",
-    CookieSecure: true,
-}
-if err := browser.Validate(); err != nil {
-    panic(err)
-}
-
-oidcClient, err := oidc.NewClientFromConfig(new(browser.ToClientConfig()))
-if err != nil {
-    panic(err)
-}
-
-mw := oidcmw.NewHandler(oidcClient, browser.ToOIDCConfig(), zerolog.Nop())
-http.Handle("/ui/", mw.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-    w.WriteHeader(http.StatusOK)
-})))
-```
-
-`BrowserConfig.Validate` enforces secure cookie use for authenticated browser sessions.
-
-## OIDC configuration ownership (one way to do it)
-
-- Use `oidc.ClientConfig` for OIDC client/token exchange configuration.
-- Use `http/middleware/oidc.BrowserConfig` for browser login/session flows.
-- `http/oidc.Config` remains for backward compatibility and is deprecated in favor of `oidc.Config`.
-
-This keeps provider/client concerns in `oidc` and browser-session concerns in middleware,
-with adapter methods (`ToClientConfig`, `ToOIDCConfig`) making the secure path the easy path.
-
-## Testability seams
-
-The OIDC package provides explicit seams for fast, deterministic tests:
-
-- `WithHTTPClient` to inject a custom `HTTPDoer` for outbound requests.
-- `WithClock` to control time-dependent behavior.
-- `WithKeyFunc`/`WithJWKSProvider` to control verification keys without live JWKS endpoints.
-- `NewTokenSourceFromConfigWithFactories` to inject token source factories and a `TokenStore` implementation.
+CI also requires each library package to keep at least 70% statement
+coverage. Run `scripts/coverage-floor.sh <packages>` to check this locally.
