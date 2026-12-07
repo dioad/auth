@@ -39,14 +39,16 @@ func NewBasicAuthPairWithPlainPassword(user, password string) (BasicAuthPair, er
 	return BasicAuthPair{User: user, HashedPassword: hashedPassword}, nil
 }
 
-// VerifyPassword reports whether password matches p's stored hash.
+// VerifyPassword reports whether password matches p's stored hash. A wrong
+// password is (false, nil); an error means the stored hash is unusable.
 func (p BasicAuthPair) VerifyPassword(password string) (bool, error) {
-	byteHash := []byte(p.HashedPassword)
-	err := bcrypt.CompareHashAndPassword(byteHash, []byte(password))
+	err := bcrypt.CompareHashAndPassword([]byte(p.HashedPassword), []byte(password))
+	if errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
+		return false, nil
+	}
 	if err != nil {
 		return false, err
 	}
-
 	return true, nil
 }
 

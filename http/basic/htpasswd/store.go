@@ -1,7 +1,6 @@
 package htpasswd
 
 import (
-	"crypto/rand"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -10,7 +9,6 @@ import (
 	"sync/atomic"
 
 	basicauth "github.com/dioad/auth/http/basic"
-	"golang.org/x/crypto/bcrypt"
 )
 
 // Store is a basic-auth credentials store backed by an htpasswd file that can
@@ -102,35 +100,16 @@ func (s *Store) Refresh() error {
 	return nil
 }
 
-// unknownUserHash is compared against when a username does not exist, so a
-// login attempt takes about as long whether or not the account exists.
-var unknownUserHash = sync.OnceValue(func() []byte {
-	secret := make([]byte, 16)
-	_, _ = rand.Read(secret)
-	hash, err := bcrypt.GenerateFromPassword(secret, bcrypt.DefaultCost)
-	if err != nil {
-		return nil
-	}
-	return hash
-})
-
 // Authenticate reports whether username and password match a current account.
 // It refreshes first, so a password changed by another writer takes effect at once,
-// and fails closed when the credentials file cannot be read.
+// and fails closed when the credentials file cannot be read. Like
+// basic.AuthMap.Authenticate, which it uses, it takes about as long for an
+// unknown username as for a known one.
 func (s *Store) Authenticate(username, password string) (bool, error) {
 	if err := s.Refresh(); err != nil {
 		return false, err
 	}
-	authMap := s.handler.AuthMap()
-	if !authMap.UserExists(username) {
-		_ = bcrypt.CompareHashAndPassword(unknownUserHash(), []byte(password))
-		return false, nil
-	}
-	ok, err := authMap.Authenticate(username, password)
-	if errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
-		return false, nil
-	}
-	return ok, err
+	return s.handler.AuthMap().Authenticate(username, password)
 }
 
 // Wrap applies HTTP Basic authentication, checked against the live
