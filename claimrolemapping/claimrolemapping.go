@@ -45,7 +45,7 @@ type ClaimRoleMappingConfig struct {
 // key structure.
 type ExtractorConfig struct {
 	// AllowUnauthenticated allows requests without authentication. It also
-	// needs AcceptUnauthenticatedRisk. A service's own setting overrides a
+	// needs accept-unauthenticated-risk. A service's own setting overrides a
 	// layered default in either direction.
 	AllowUnauthenticated *bool `mapstructure:"allow-unauthenticated" desc:"allow requests without authentication; also requires accept-unauthenticated-risk"`
 	// AcceptUnauthenticatedRisk is the second opt-in AllowUnauthenticated needs
