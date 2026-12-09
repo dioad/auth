@@ -13,13 +13,13 @@ type EndpointConfig struct {
 	// Type selects a provider-specific behaviour. Accepted values are "github",
 	// "githubactions", "keycloak", "flyio" and "aws". Leave empty for a
 	// generic OIDC provider discovered from URL.
-	Type string `json:"type,omitempty" mapstructure:"type,omitempty" desc:"provider-specific behaviour: github, githubactions, keycloak, flyio or aws. Leave empty for a generic OIDC provider discovered from the URL"`
+	Type string `desc:"provider-specific behaviour: github, githubactions, keycloak, flyio or aws. Leave empty for a generic OIDC provider discovered from the URL" json:"type,omitempty" mapstructure:"type,omitempty"`
 	// URL is the OIDC issuer URL, for example "https://accounts.example.com".
 	// Provider metadata and signing keys are discovered from it.
-	URL string `json:"url" mapstructure:"url" desc:"OIDC issuer URL from which provider metadata and signing keys are discovered, for example https://accounts.example.com"`
+	URL string `desc:"OIDC issuer URL from which provider metadata and signing keys are discovered, for example https://accounts.example.com" json:"url" mapstructure:"url"`
 	// KeycloakRealm is the Keycloak realm name. It is only used when Type is
 	// "keycloak".
-	KeycloakRealm string `json:"keycloak_realm,omitempty" mapstructure:"keycloak-realm,omitempty" desc:"Keycloak realm name; only used when the type is keycloak"`
+	KeycloakRealm string `desc:"Keycloak realm name; only used when the type is keycloak" json:"keycloak_realm,omitempty" mapstructure:"keycloak-realm,omitempty"`
 }
 
 // Recognised EndpointConfig.Type values.
@@ -37,26 +37,26 @@ type ClientConfig struct {
 	EndpointConfig `mapstructure:",squash"`
 
 	// ClientID is the OAuth 2.0 client identifier registered with the provider.
-	ClientID string `json:"client_id" mapstructure:"client-id" desc:"OAuth 2.0 client identifier registered with the provider"`
+	ClientID string `desc:"OAuth 2.0 client identifier registered with the provider" json:"client_id" mapstructure:"client-id"`
 	// ClientSecret is the OAuth 2.0 client secret, used for the client
 	// credentials flow. Set at most one of ClientSecret and ClientSecretFile.
-	ClientSecret util.MaskedString `json:"client_secret" mapstructure:"client-secret,omitempty" desc:"OAuth 2.0 client secret for the client credentials flow; set at most one of this and the client secret file"`
+	ClientSecret util.MaskedString `desc:"OAuth 2.0 client secret for the client credentials flow; set at most one of this and the client secret file" json:"client_secret" mapstructure:"client-secret,omitempty"`
 	// ClientSecretFile is the path to a file containing the client secret, for
 	// example a mounted container secret. Surrounding whitespace is trimmed.
 	// The file is read when the token source is built, not when the config is
 	// validated; an unreadable or empty file is an error. Set at most one of
 	// ClientSecret and ClientSecretFile.
-	ClientSecretFile string `json:"client_secret_file,omitempty" mapstructure:"client-secret-file,omitempty" desc:"path to a file containing the OAuth 2.0 client secret, for example a mounted container secret; surrounding whitespace is trimmed"`
+	ClientSecretFile string `desc:"path to a file containing the OAuth 2.0 client secret, for example a mounted container secret; surrounding whitespace is trimmed" json:"client_secret_file,omitempty" mapstructure:"client-secret-file,omitempty"`
 
 	// Audience is the audience requested for issued tokens. It is required by
 	// platform identity providers such as "githubactions", "flyio" and "aws"
 	// and ignored by providers that do not support it.
-	Audience string `json:"audience,omitempty" mapstructure:"audience,omitempty" desc:"audience requested for issued tokens; required by githubactions, flyio and aws providers and ignored by others"`
+	Audience string `desc:"audience requested for issued tokens; required by githubactions, flyio and aws providers and ignored by others" json:"audience,omitempty" mapstructure:"audience,omitempty"`
 
 	// TokenFile is the path to a file used to persist the interactive login
 	// token between runs. When set, the token is loaded from the file and
 	// refreshed with its refresh token once it expires.
-	TokenFile string `json:"token_file,omitempty" mapstructure:"token-file,omitempty" desc:"path to a file used to persist the interactive login token between runs; the token is refreshed once it expires"`
+	TokenFile string `desc:"path to a file used to persist the interactive login token between runs; the token is refreshed once it expires" json:"token_file,omitempty" mapstructure:"token-file,omitempty"`
 
 	// TLSClient configures TLS for connections to the provider, such as a
 	// custom CA bundle.
@@ -73,42 +73,42 @@ type ValidatorConfig struct {
 
 	// Audiences lists the accepted values of the token "aud" claim. A token is
 	// accepted if it carries at least one of them.
-	Audiences []string `json:"audiences" mapstructure:"audiences" desc:"accepted values of the token aud claim; a token is accepted if it carries at least one"`
+	Audiences []string `desc:"accepted values of the token aud claim; a token is accepted if it carries at least one" json:"audiences" mapstructure:"audiences"`
 	// Issuer is the expected token "iss" claim. Signing keys are discovered
 	// from its JWKS endpoint.
-	Issuer string `json:"issuer" mapstructure:"issuer" desc:"expected token iss claim; signing keys are discovered from its JWKS endpoint"`
+	Issuer string `desc:"expected token iss claim; signing keys are discovered from its JWKS endpoint" json:"issuer" mapstructure:"issuer"`
 	// CacheTTL is how long, in seconds, discovered signing keys are cached.
 	// Defaults to 300 when unset or not positive.
-	CacheTTL int `json:"cache_ttl_seconds" mapstructure:"cache-ttl-seconds" desc:"how long, in seconds, discovered signing keys are cached"`
+	CacheTTL int `desc:"how long, in seconds, discovered signing keys are cached" json:"cache_ttl_seconds" mapstructure:"cache-ttl-seconds"`
 	// SignatureAlgorithm is a single accepted signing algorithm, for example
 	// "RS256". Ignored when SignatureAlgorithms is set.
-	SignatureAlgorithm string `json:"signature_algorithm" mapstructure:"signature-algorithm" desc:"single accepted signing algorithm, for example RS256; ignored when signature algorithms is set"`
+	SignatureAlgorithm string `desc:"single accepted signing algorithm, for example RS256; ignored when signature algorithms is set" json:"signature_algorithm" mapstructure:"signature-algorithm"`
 	// SignatureAlgorithms lists the accepted signing algorithms, for example
 	// ["RS256", "ES256"]. Takes precedence over SignatureAlgorithm.
-	SignatureAlgorithms []string `json:"signature_algorithms" mapstructure:"signature-algorithms" desc:"accepted signing algorithms, for example RS256 and ES256; takes precedence over the single signature algorithm"`
+	SignatureAlgorithms []string `desc:"accepted signing algorithms, for example RS256 and ES256; takes precedence over the single signature algorithm" json:"signature_algorithms" mapstructure:"signature-algorithms"`
 	// AllowedClockSkew is the tolerance, in seconds, applied to the token
 	// "exp", "nbf" and "iat" claims. Defaults to 60 when unset or not positive.
-	AllowedClockSkew int `json:"allowed_clock_skew_seconds" mapstructure:"allowed-clock-skew-seconds" desc:"tolerance, in seconds, applied to the token exp, nbf and iat claims"`
+	AllowedClockSkew int `desc:"tolerance, in seconds, applied to the token exp, nbf and iat claims" json:"allowed_clock_skew_seconds" mapstructure:"allowed-clock-skew-seconds"`
 	// Debug enables debug logging of each token validation attempt and its
 	// outcome. Intended for troubleshooting.
-	Debug bool `json:"debug" mapstructure:"debug" desc:"log each token validation attempt and its outcome, for troubleshooting"`
+	Debug bool `desc:"log each token validation attempt and its outcome, for troubleshooting" json:"debug" mapstructure:"debug"`
 	// ClaimPredicate restricts which tokens are accepted by their claims. Each
 	// key is a claim name and its value is the required claim value; an array
 	// claim matches when it contains the value. All entries must match. Use
 	// the reserved keys "and" and "or", each holding a list of such maps, for
 	// nested combinations.
-	ClaimPredicate map[string]any `json:"claim_predicates" mapstructure:"claim-predicates" desc:"required claim values keyed by claim name; an array claim matches when it contains the value and all entries must match"`
+	ClaimPredicate map[string]any `desc:"required claim values keyed by claim name; an array claim matches when it contains the value and all entries must match" json:"claim_predicates" mapstructure:"claim-predicates"`
 	// HMACSecret is an optional shared secret for HS256/HS384/HS512 token
 	// validation. When non-empty, JWKS discovery is skipped and the secret is
 	// used directly as the signing key. Intended for local development and
 	// smoke testing only; never use a static shared secret in production.
 	// Requires AllowInsecureHMAC: true to prevent accidental production use.
-	HMACSecret string `json:"hmac_secret,omitempty" mapstructure:"hmac-secret" desc:"shared secret for HS256, HS384 and HS512 validation, skipping JWKS discovery; local development only and requires allow-insecure-hmac"`
+	HMACSecret string `desc:"shared secret for HS256, HS384 and HS512 validation, skipping JWKS discovery; local development only and requires allow-insecure-hmac" json:"hmac_secret,omitempty" mapstructure:"hmac-secret"`
 
 	// AllowInsecureHMAC must be set to true when HMACSecret is used. This
 	// explicit opt-in acknowledges that HMAC shared secrets are not suitable
 	// for production deployments. Never set this to true in production config.
-	AllowInsecureHMAC bool `json:"allow_insecure_hmac,omitempty" mapstructure:"allow-insecure-hmac" desc:"acknowledge that an HMAC shared secret is not suitable for production; required when hmac-secret is set"`
+	AllowInsecureHMAC bool `desc:"acknowledge that an HMAC shared secret is not suitable for production; required when hmac-secret is set" json:"allow_insecure_hmac,omitempty" mapstructure:"allow-insecure-hmac"`
 }
 
 // deprecatedValidatorKeys reads the snake_case keys ValidatorConfig used
@@ -118,19 +118,19 @@ type ValidatorConfig struct {
 // The keys will be removed in a later release.
 type deprecatedValidatorKeys struct {
 	// Deprecated: set CacheTTL, read from cache-ttl-seconds.
-	DeprecatedCacheTTL int `json:"-" mapstructure:"cache_ttl_seconds" flag:",hidden"`
+	DeprecatedCacheTTL int `flag:",hidden" json:"-" mapstructure:"cache_ttl_seconds"`
 	// Deprecated: set SignatureAlgorithm, read from signature-algorithm.
-	DeprecatedSignatureAlgorithm string `json:"-" mapstructure:"signature_algorithm" flag:",hidden"`
+	DeprecatedSignatureAlgorithm string `flag:",hidden" json:"-" mapstructure:"signature_algorithm"`
 	// Deprecated: set SignatureAlgorithms, read from signature-algorithms.
-	DeprecatedSignatureAlgorithms []string `json:"-" mapstructure:"signature_algorithms" flag:",hidden"`
+	DeprecatedSignatureAlgorithms []string `flag:",hidden" json:"-" mapstructure:"signature_algorithms"`
 	// Deprecated: set AllowedClockSkew, read from allowed-clock-skew-seconds.
-	DeprecatedAllowedClockSkew int `json:"-" mapstructure:"allowed_clock_skew_seconds" flag:",hidden"`
+	DeprecatedAllowedClockSkew int `flag:",hidden" json:"-" mapstructure:"allowed_clock_skew_seconds"`
 	// Deprecated: set ClaimPredicate, read from claim-predicates.
-	DeprecatedClaimPredicate map[string]any `json:"-" mapstructure:"claim_predicates" flag:",hidden"`
+	DeprecatedClaimPredicate map[string]any `flag:",hidden" json:"-" mapstructure:"claim_predicates"`
 	// Deprecated: set HMACSecret, read from hmac-secret.
-	DeprecatedHMACSecret string `json:"-" mapstructure:"hmac_secret" flag:",hidden"`
+	DeprecatedHMACSecret string `flag:",hidden" json:"-" mapstructure:"hmac_secret"`
 	// Deprecated: set AllowInsecureHMAC, read from allow-insecure-hmac.
-	DeprecatedAllowInsecureHMAC bool `json:"-" mapstructure:"allow_insecure_hmac" flag:",hidden"`
+	DeprecatedAllowInsecureHMAC bool `flag:",hidden" json:"-" mapstructure:"allow_insecure_hmac"`
 }
 
 // DeprecatedKeys returns the deprecated snake_case keys c was loaded with,
@@ -176,19 +176,19 @@ func (c ValidatorConfig) withDeprecatedKeys() ValidatorConfig {
 
 // TrustConfig describes a set of validators that must all succeed.
 type TrustConfig struct {
-	Verifiers []ValidatorConfig `json:"validators" mapstructure:"validators" desc:"validators that must all succeed"`
+	Verifiers []ValidatorConfig `desc:"validators that must all succeed" json:"validators" mapstructure:"validators"`
 }
 
 // ProviderConfig represents a single web provider configuration for Goth callbacks.
 type ProviderConfig struct {
-	ClientID     string `json:"client_id"     mapstructure:"client-id" desc:"OAuth 2.0 client identifier registered with the provider"`
-	ClientSecret string `json:"client_secret" mapstructure:"client-secret" desc:"OAuth 2.0 client secret registered with the provider"`
-	Callback     string `json:"callback"      mapstructure:"callback" desc:"callback URL registered with the provider"`
+	ClientID     string `desc:"OAuth 2.0 client identifier registered with the provider" json:"client_id"     mapstructure:"client-id"`
+	ClientSecret string `desc:"OAuth 2.0 client secret registered with the provider"     json:"client_secret" mapstructure:"client-secret"`
+	Callback     string `desc:"callback URL registered with the provider"                json:"callback"      mapstructure:"callback"`
 	// Scopes is optional and only used by browser/login-oriented integrations.
-	Scopes []string `json:"scopes,omitzero" mapstructure:"scopes,omitzero" desc:"OAuth 2.0 scopes to request; only used by browser login integrations"`
+	Scopes []string `desc:"OAuth 2.0 scopes to request; only used by browser login integrations" json:"scopes,omitzero" mapstructure:"scopes,omitzero"`
 	// DiscoveryURL is optional and allows overriding provider discovery behavior
 	// in integrations that support explicit discovery endpoints.
-	DiscoveryURL string `json:"discovery_url,omitzero" mapstructure:"discovery-url,omitzero" desc:"override for the provider discovery endpoint, where the integration supports it"`
+	DiscoveryURL string `desc:"override for the provider discovery endpoint, where the integration supports it" json:"discovery_url,omitzero" mapstructure:"discovery-url,omitzero"`
 }
 
 // ProviderMap indexes provider configurations by name.
@@ -196,5 +196,5 @@ type ProviderMap map[string]ProviderConfig
 
 // Config contains a collection of provider configurations.
 type Config struct {
-	ProviderMap ProviderMap `json:"providers" mapstructure:"providers" desc:"provider configurations keyed by provider name"`
+	ProviderMap ProviderMap `desc:"provider configurations keyed by provider name" json:"providers" mapstructure:"providers"`
 }

@@ -42,17 +42,17 @@ func (e *ThrottledError) Is(target error) bool {
 // password guessing. Throttling is enabled unless Disabled is set.
 type ThrottleConfig struct {
 	// Disabled turns failed-login throttling off. By default throttling is on.
-	Disabled bool `mapstructure:"disabled" desc:"turn off failed-login throttling"`
+	Disabled bool `desc:"turn off failed-login throttling" mapstructure:"disabled"`
 	// MaxFailures is the number of rejected logins allowed within Window
 	// before the client address is locked out. Defaults to 10.
-	MaxFailures int `mapstructure:"max-failures" desc:"rejected logins allowed within the window before the client address is locked out"`
+	MaxFailures int `desc:"rejected logins allowed within the window before the client address is locked out" mapstructure:"max-failures"`
 	// Window is how long a failed login counts towards MaxFailures. Defaults
 	// to 5 minutes.
-	Window time.Duration `mapstructure:"window" desc:"how long a failed login counts towards the maximum failures"`
+	Window time.Duration `desc:"how long a failed login counts towards the maximum failures" mapstructure:"window"`
 	// Lockout is how long a client address is rejected with 429 once
 	// MaxFailures is reached, even if it then supplies the right password.
 	// Defaults to 5 minutes.
-	Lockout time.Duration `mapstructure:"lockout" desc:"how long a locked-out client address is rejected, even with the right password"`
+	Lockout time.Duration `desc:"how long a locked-out client address is rejected, even with the right password" mapstructure:"lockout"`
 }
 
 type throttleEntry struct {
