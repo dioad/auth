@@ -105,7 +105,10 @@ func principalKey(r *http.Request, resolver *nethttp.ClientIPResolver) (string, 
 	if subject, ok := authctx.AuthenticatedPrincipalFromContext(ctx); ok && subject != "" {
 		return subject, nil
 	}
-	return resolver.ClientIP(r), nil
+	if addr := resolver.ClientAddr(r); addr.IsValid() {
+		return addr.String(), nil
+	}
+	return r.RemoteAddr, nil
 }
 
 // RateLimiter limits each principal to a request rate. A limiter that is not
