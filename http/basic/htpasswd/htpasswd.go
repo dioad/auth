@@ -197,7 +197,7 @@ func readCredentials(path string) (snapshot, error) {
 func statCredentials(path string) (os.FileInfo, error) {
 	info, err := os.Stat(path) // #nosec G703 -- path is the operator-configured htpasswd file
 	if os.IsNotExist(err) {
-		return nil, nil
+		return nil, nil //nolint:nilnil // a nil FileInfo is how sameVersion records an absent file
 	}
 	return info, err
 }

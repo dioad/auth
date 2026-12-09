@@ -43,6 +43,16 @@ func NewNetrcProvider(path string) *NetrcProvider {
 	return &NetrcProvider{path: path}
 }
 
+// NewNetrcProviderFromContent creates a NetrcProvider initialized with the given netrc content.
+// This is useful for testing or when netrc data comes from a non-standard source.
+func NewNetrcProviderFromContent(content string) *NetrcProvider {
+	p := &NetrcProvider{}
+	p.once.Do(func() {
+		p.lines = parseNetrc(content)
+	})
+	return p
+}
+
 // Lookup returns the login and password of the first entry for host. It
 // reports false when there is none, and an error when the netrc file exists
 // but cannot be read.
@@ -130,16 +140,6 @@ func netrcPath() (string, error) {
 		base = "_netrc"
 	}
 	return filepath.Join(dir, base), nil
-}
-
-// NewNetrcProviderFromContent creates a NetrcProvider initialized with the given netrc content.
-// This is useful for testing or when netrc data comes from a non-standard source.
-func NewNetrcProviderFromContent(content string) *NetrcProvider {
-	p := &NetrcProvider{}
-	p.once.Do(func() {
-		p.lines = parseNetrc(content)
-	})
-	return p
 }
 
 // readNetrc reads and parses the netrc file for this provider.

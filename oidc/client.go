@@ -410,15 +410,6 @@ func WithPrompt(prompt string) RequestOpt {
 	}
 }
 
-// setClientCredentials sets the client_id form parameter, and client_secret
-// unless the client is public and has none.
-func (c *Client) setClientCredentials(data url.Values) {
-	data.Set("client_id", c.clientID)
-	if c.clientSecret != "" {
-		data.Set("client_secret", c.clientSecret)
-	}
-}
-
 // RefreshToken exchanges refreshToken for a new access token via the refresh_token grant.
 func (c *Client) RefreshToken(ctx context.Context, refreshToken string, opts ...RequestOpt) (*oauth2.Token, error) {
 	discoveredConfiguration, err := c.endpoint.DiscoveredConfiguration(ctx)
@@ -707,6 +698,15 @@ func (c *Client) TokenSource(t *oauth2.Token) (oauth2.TokenSource, error) {
 		return nil, fmt.Errorf("error getting OAuth2 config: %w", err)
 	}
 	return oauth2Config.TokenSource(ctx, t), nil
+}
+
+// setClientCredentials sets the client_id form parameter, and client_secret
+// unless the client is public and has none.
+func (c *Client) setClientCredentials(data url.Values) {
+	data.Set("client_id", c.clientID)
+	if c.clientSecret != "" {
+		data.Set("client_secret", c.clientSecret)
+	}
 }
 
 // oauth2Context returns ctx carrying the client's configured *http.Client, so
