@@ -28,15 +28,15 @@ var knownSources = []string{SourceFlyio, SourceGithubActions, SourceAWS, SourceO
 type ClaimRoleMappingConfig struct {
 	// Source restricts this mapping to a named PrincipalSource, for example
 	// "flyio" or "aws". Empty means match any source.
-	Source string `mapstructure:"source" desc:"restrict the mapping to a named principal source such as flyio or aws; empty matches any source"`
+	Source string `desc:"restrict the mapping to a named principal source such as flyio or aws; empty matches any source" mapstructure:"source"`
 	// Claims maps claim keys to required values. A value of "*" matches any
 	// non-empty string.
-	Claims map[string]string `mapstructure:"claims" desc:"required claim values keyed by claim name; an asterisk matches any non-empty value"`
+	Claims map[string]string `desc:"required claim values keyed by claim name; an asterisk matches any non-empty value" mapstructure:"claims"`
 	// Role is the internal role granted when all claim predicates match.
-	Role string `mapstructure:"role" desc:"internal role granted when all claims match"`
+	Role string `desc:"internal role granted when all claims match" mapstructure:"role"`
 	// Debug enables per-request structured debug logging for this rule.
 	// Do not enable in production — evaluated claim values appear in the log output.
-	Debug bool `mapstructure:"debug" desc:"log each evaluation of this rule; claim values appear in the log, so do not enable in production"`
+	Debug bool `desc:"log each evaluation of this rule; claim values appear in the log, so do not enable in production" mapstructure:"debug"`
 }
 
 // ExtractorConfig is the common auth configuration for services that need
@@ -47,12 +47,12 @@ type ExtractorConfig struct {
 	// AllowUnauthenticated allows requests without authentication. It also
 	// needs accept-unauthenticated-risk. A service's own setting overrides a
 	// layered default in either direction.
-	AllowUnauthenticated *bool `mapstructure:"allow-unauthenticated" desc:"allow requests without authentication; also requires accept-unauthenticated-risk"`
+	AllowUnauthenticated *bool `desc:"allow requests without authentication; also requires accept-unauthenticated-risk" mapstructure:"allow-unauthenticated"`
 	// AcceptUnauthenticatedRisk is the second opt-in AllowUnauthenticated needs
 	// before Check accepts it. One flag copied into a production config by
 	// mistake is then not enough to open the API.
-	AcceptUnauthenticatedRisk bool                     `mapstructure:"accept-unauthenticated-risk" desc:"second opt-in required for allow-unauthenticated, so one stray flag cannot open the API"`
-	ClaimRoleMappings         []ClaimRoleMappingConfig `mapstructure:"claim-role-mappings" desc:"mappings from token claims to internal roles"`
+	AcceptUnauthenticatedRisk bool                     `desc:"second opt-in required for allow-unauthenticated, so one stray flag cannot open the API" mapstructure:"accept-unauthenticated-risk"`
+	ClaimRoleMappings         []ClaimRoleMappingConfig `desc:"mappings from token claims to internal roles"                                            mapstructure:"claim-role-mappings"`
 }
 
 // Unauthenticated reports whether allow-unauthenticated is set.

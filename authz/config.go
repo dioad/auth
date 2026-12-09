@@ -4,26 +4,26 @@ package authz
 // Used in YAML/mapstructure-based configuration.
 type RoleCapabilityConfig struct {
 	// Role is the internal role name.
-	Role string `mapstructure:"role" desc:"internal role name"`
+	Role string `desc:"internal role name" mapstructure:"role"`
 
 	// Capabilities is the list of capability strings granted to this role.
 	// Each must use ':' as the separator, e.g. "tunnel:write", "feature:custom-domain".
-	Capabilities []string `mapstructure:"capabilities" desc:"capabilities granted to the role, written as resource:action such as tunnel:write"`
+	Capabilities []string `desc:"capabilities granted to the role, written as resource:action such as tunnel:write" mapstructure:"capabilities"`
 }
 
 // AuthorizerConfig is the top-level config for constructing an [Authorizer]
 // from a YAML/mapstructure config source.
 type AuthorizerConfig struct {
 	// RoleCapabilities is the list of role→capability assignments.
-	RoleCapabilities []RoleCapabilityConfig `mapstructure:"role-capabilities" desc:"role to capability assignments"`
+	RoleCapabilities []RoleCapabilityConfig `desc:"role to capability assignments" mapstructure:"role-capabilities"`
 
 	// RoleAliases maps external token role names to internal role names.
 	// Only roles listed here (as keys) are accepted; others are dropped.
-	RoleAliases map[string]string `mapstructure:"role-aliases" desc:"map from external token role names to internal role names; roles not listed are dropped"`
+	RoleAliases map[string]string `desc:"map from external token role names to internal role names; roles not listed are dropped" mapstructure:"role-aliases"`
 
 	// AllowAll disables all policy checks; every capability is granted.
 	// Must only be set in dev/test environments.
-	AllowAll bool `mapstructure:"allow-all" desc:"grant every capability and skip all policy checks, for development and testing only"`
+	AllowAll bool `desc:"grant every capability and skip all policy checks, for development and testing only" mapstructure:"allow-all"`
 }
 
 // NewAuthorizer builds an [Authorizer] from c: an [AllowAllAuthorizer] when
