@@ -74,7 +74,7 @@ func TestClientAuth_AddAuth_ReportsUnreadableNetrc(t *testing.T) {
 	auth := &ClientAuth{Config: ClientConfig{NetRCFile: t.TempDir()}}
 	req, err := http.NewRequest(http.MethodGet, "https://a.example/", nil)
 	require.NoError(t, err)
-	assert.Error(t, auth.AddAuth(req))
+	require.Error(t, auth.AddAuth(req))
 	assert.Empty(t, req.Header.Get("Authorization"))
 }
 

@@ -15,7 +15,7 @@ import (
 func newTestAuthMap(t *testing.T, password string) AuthMap {
 	t.Helper()
 	m := AuthMap{}
-	m.AddUserWithPlainPassword("alice", password)
+	require.NoError(t, m.AddUserWithPlainPassword("alice", password))
 	return m
 }
 

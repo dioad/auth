@@ -219,9 +219,9 @@ func TestHandler_Throttle_ConcurrentRightPasswordsAreNotThrottled(t *testing.T) 
 	close(errs)
 
 	for err := range errs {
-		assert.NoError(t, err)
+		require.NoError(t, err)
 	}
-	assert.NoError(t, loginFrom(h, "192.0.2.1:1", "alice", "right"), "a request after the burst is admitted")
+	require.NoError(t, loginFrom(h, "192.0.2.1:1", "alice", "right"), "a request after the burst is admitted")
 	assert.Empty(t, h.throttle.entries, "settled attempts leave nothing behind")
 }
 

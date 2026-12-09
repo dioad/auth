@@ -20,7 +20,7 @@ import (
 func serveFlyAPI(t *testing.T, token string) (string, *[]string) {
 	t.Helper()
 	// Unix socket paths are limited to about 100 bytes, which t.TempDir can exceed.
-	dir, err := os.MkdirTemp("", "fly")
+	dir, err := os.MkdirTemp("", "fly") //nolint:usetesting // t.TempDir paths are too long for a Unix socket
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	path := filepath.Join(dir, "api")
@@ -64,7 +64,8 @@ func TestTokenSource_Token_RequestsTheAudienceOverTheSocket(t *testing.T) {
 	raw := fakeToken(t, expiry)
 	path, audiences := serveFlyAPI(t, raw)
 
-	ts := NewTokenSource(WithAudience("https://api.example"), WithAudience("")).(*tokenSource)
+	ts, ok := NewTokenSource(WithAudience("https://api.example"), WithAudience("")).(*tokenSource)
+	require.True(t, ok)
 	ts.client = NewUnixSocketClient(path)
 
 	token, err := ts.Token()
@@ -78,7 +79,8 @@ func TestTokenSource_Token_RejectsAResponseThatIsNotAToken(t *testing.T) {
 	t.Parallel()
 
 	path, _ := serveFlyAPI(t, "not a token")
-	ts := NewTokenSource().(*tokenSource)
+	ts, ok := NewTokenSource().(*tokenSource)
+	require.True(t, ok)
 	ts.client = NewUnixSocketClient(path)
 
 	_, err := ts.Token()
