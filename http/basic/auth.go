@@ -79,14 +79,6 @@ func (a *ClientAuth) AddAuth(req *http.Request) error {
 	return nil
 }
 
-func (a *ClientAuth) credentials(host string) (user, password string, ok bool, err error) {
-	if a.Config.User != "" {
-		return a.Config.User, a.Config.Password, true, nil
-	}
-	a.netrcOnce.Do(func() { a.netrc = NewNetrcProvider(a.Config.NetRCFile) })
-	return a.netrc.Lookup(host)
-}
-
 // Transport returns an http.RoundTripper that adds a's credentials to a copy
 // of each request before sending it with base, or http.DefaultTransport when
 // base is nil.
@@ -100,6 +92,14 @@ func (a *ClientAuth) Transport(base http.RoundTripper) http.RoundTripper {
 // HTTPClient returns an *http.Client that authenticates every request with a.
 func (a *ClientAuth) HTTPClient() *http.Client {
 	return &http.Client{Transport: a.Transport(nil)}
+}
+
+func (a *ClientAuth) credentials(host string) (user, password string, ok bool, err error) {
+	if a.Config.User != "" {
+		return a.Config.User, a.Config.Password, true, nil
+	}
+	a.netrcOnce.Do(func() { a.netrc = NewNetrcProvider(a.Config.NetRCFile) })
+	return a.netrc.Lookup(host)
 }
 
 type clientAuthTransport struct {

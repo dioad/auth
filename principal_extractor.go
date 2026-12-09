@@ -154,6 +154,17 @@ func (s *jwtPrincipalSource) Name() string {
 	return "jwt"
 }
 
+// copyClaimsExceptPrincipal copies src's claims into dst, leaving out
+// "principal", which only the authenticated principal sets.
+func copyClaimsExceptPrincipal(dst, src map[string]any) {
+	for key, value := range src {
+		if key == "principal" {
+			continue
+		}
+		dst[key] = value
+	}
+}
+
 func (s *jwtPrincipalSource) Claims(ctx context.Context) map[string]any {
 	result := make(map[string]any)
 
@@ -175,21 +186,11 @@ func (s *jwtPrincipalSource) Claims(ctx context.Context) map[string]any {
 	}
 
 	if custom, ok := authctx.AuthenticatedCustomClaimsFromContext(ctx); ok {
-		for key, value := range custom {
-			if key == "principal" {
-				continue
-			}
-			result[key] = value
-		}
+		copyClaimsExceptPrincipal(result, custom)
 	}
 
 	// Keep compatibility with middleware paths that only store ValidatedClaims.
-	for key, value := range genericClaimsFromValidatedContext(ctx) {
-		if key == "principal" {
-			continue
-		}
-		result[key] = value
-	}
+	copyClaimsExceptPrincipal(result, genericClaimsFromValidatedContext(ctx))
 
 	// Expose the same canonical attributes as the OIDC source so consumers
 	// need not know which source classified the principal.

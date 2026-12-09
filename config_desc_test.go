@@ -71,12 +71,7 @@ func undescribedFields(t reflect.Type, seen map[reflect.Type]bool) []string {
 
 	var missing []string
 	for field := range t.Fields() {
-		if !field.IsExported() {
-			continue
-		}
-		tag, configured := field.Tag.Lookup("mapstructure")
-		key, _, _ := strings.Cut(tag, ",")
-		if !configured || key == "-" {
+		if !isConfigField(field) {
 			continue
 		}
 
@@ -91,6 +86,16 @@ func undescribedFields(t reflect.Type, seen map[reflect.Type]bool) []string {
 		missing = append(missing, t.String()+"."+field.Name)
 	}
 	return missing
+}
+
+// isConfigField reports whether field is exported and has a mapstructure key.
+func isConfigField(field reflect.StructField) bool {
+	if !field.IsExported() {
+		return false
+	}
+	tag, configured := field.Tag.Lookup("mapstructure")
+	key, _, _ := strings.Cut(tag, ",")
+	return configured && key != "-"
 }
 
 // isGroupingStruct reports whether a field only groups other fields, so its

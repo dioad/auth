@@ -135,7 +135,7 @@ type loginAttempt struct {
 // password check rather than turned away.
 func (t *throttle) reserve(ctx context.Context, key string) (*loginAttempt, error) {
 	if t == nil {
-		return nil, nil
+		return nil, nil //nolint:nilnil // a nil *loginAttempt is the no-op attempt a nil *throttle hands out
 	}
 	for {
 		attempt, settled, err := t.tryReserve(key)
