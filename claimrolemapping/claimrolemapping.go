@@ -26,8 +26,8 @@ var knownSources = []string{SourceFlyio, SourceGithubActions, SourceAWS, SourceO
 //
 //nolint:revive // stutters, but is used externally (e.g. dioad/connect) as claimrolemapping.ClaimRoleMappingConfig; renaming is a breaking change
 type ClaimRoleMappingConfig struct {
-	// Source restricts this mapping to a named PrincipalSource (e.g. "flyio",
-	// "aws"). Empty means match any source.
+	// Source restricts this mapping to a named PrincipalSource, for example
+	// "flyio" or "aws". Empty means match any source.
 	Source string `mapstructure:"source" desc:"restrict the mapping to a named principal source such as flyio or aws; empty matches any source"`
 	// Claims maps claim keys to required values. A value of "*" matches any
 	// non-empty string.
@@ -44,11 +44,9 @@ type ClaimRoleMappingConfig struct {
 // service config with the mapstructure ",squash" tag to preserve the flat YAML
 // key structure.
 type ExtractorConfig struct {
-	// AllowUnauthenticated is a *bool, not a bool, so callers merging this
-	// config against a layered default (e.g. connect's per-service overrides)
-	// can tell "not set at this level" (nil) apart from an explicit false -
-	// a plain bool can't distinguish the two, which would let a true default
-	// silently override a service's explicit false.
+	// AllowUnauthenticated allows requests without authentication. It also
+	// needs AcceptUnauthenticatedRisk. A service's own setting overrides a
+	// layered default in either direction.
 	AllowUnauthenticated *bool `mapstructure:"allow-unauthenticated" desc:"allow requests without authentication; also requires accept-unauthenticated-risk"`
 	// AcceptUnauthenticatedRisk is the second opt-in AllowUnauthenticated needs
 	// before Check accepts it. One flag copied into a production config by
@@ -58,6 +56,12 @@ type ExtractorConfig struct {
 }
 
 // Unauthenticated reports whether allow-unauthenticated is set.
+//
+// AllowUnauthenticated is a *bool, not a bool, so callers merging this config
+// against a layered default, such as connect's per-service overrides, can
+// tell "not set at this level" (nil) apart from an explicit false. A plain
+// bool can't, which would let a true default silently override a service's
+// explicit false.
 func (c ExtractorConfig) Unauthenticated() bool {
 	return c.AllowUnauthenticated != nil && *c.AllowUnauthenticated
 }
