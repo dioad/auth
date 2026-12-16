@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 
 	"golang.org/x/oauth2"
@@ -20,7 +22,8 @@ type TokenSourceFactory func(cfg ClientConfig) (oauth2.TokenSource, error)
 
 // ErrNoIdentity is returned when ClientConfig has neither a recognised
 // platform type, a token file, nor client credentials to build a token
-// source from.
+// source from. It may be wrapped with what is missing, so test for it with
+// errors.Is.
 var (
 	ErrNoIdentity = errors.New("no identity information found in config")
 )
@@ -66,9 +69,12 @@ func newTokenSourceFromConfig(ctx context.Context, cfg ClientConfig, factories m
 	if factories == nil {
 		factories = DefaultTokenSourceFactories()
 	}
-	if factory, ok := factories[cfg.Type]; ok {
-		return factory(cfg)
+	path, pathErr := tokenSourcePathFor(&cfg, factories)
+	if path == factoryPath {
+		return factories[cfg.Type](cfg)
 	}
+	// The provider client is built before pathErr is returned, so that a bad
+	// TLS config is reported ahead of a missing identity.
 	if doer == nil {
 		derived, err := providerHTTPDoer(&cfg, nil)
 		if err != nil {
@@ -76,18 +82,15 @@ func newTokenSourceFromConfig(ctx context.Context, cfg ClientConfig, factories m
 		}
 		doer = derived
 	}
-	if cfg.TokenFile != "" {
+	switch path {
+	case tokenFilePath:
 		if store == nil {
 			store = NewFileTokenStore(cfg.TokenFile)
 		}
 		source := newFileTokenSource(ctx, cfg, store, clock)
 		source.doer = doer
 		return source, nil
-	}
-	if err := cfg.Validate(); err != nil {
-		return nil, err
-	}
-	if cfg.ClientID != "" && (cfg.ClientSecret.UnmaskedString() != "" || cfg.ClientSecretFile != "") {
+	case clientCredentialsPath:
 		client, err := newClientFromConfig(&cfg, doer)
 		if err != nil {
 			return nil, err
@@ -96,8 +99,64 @@ func newTokenSourceFromConfig(ctx context.Context, cfg ClientConfig, factories m
 			ctx = context.Background()
 		}
 		return client.RefreshingClientCredentialsToken(ctx)
+	case noPath, factoryPath: // factoryPath returned above
 	}
-	return nil, ErrNoIdentity
+	return nil, pathErr
+}
+
+// tokenSourcePath is the way a token source is built from a ClientConfig.
+type tokenSourcePath int
+
+const (
+	noPath tokenSourcePath = iota
+	factoryPath
+	tokenFilePath
+	clientCredentialsPath
+)
+
+// tokenSourcePathFor returns how newTokenSourceFromConfig builds a token
+// source from cfg, or noPath and the reason it cannot. It does no I/O.
+func tokenSourcePathFor(cfg *ClientConfig, factories map[string]TokenSourceFactory) (tokenSourcePath, error) {
+	if _, ok := factories[cfg.Type]; ok {
+		return factoryPath, nil
+	}
+	if cfg.TokenFile != "" {
+		return tokenFilePath, nil
+	}
+	if err := cfg.Validate(); err != nil {
+		return noPath, err
+	}
+	hasSecret := cfg.ClientSecret.UnmaskedString() != "" || cfg.ClientSecretFile != ""
+	switch {
+	case cfg.ClientID != "" && hasSecret:
+		return clientCredentialsPath, nil
+	case cfg.ClientID != "":
+		return noPath, fmt.Errorf("%w: client-id is set without client-secret or client-secret-file", ErrNoIdentity)
+	case hasSecret:
+		return noPath, fmt.Errorf("%w: a client secret is set without client-id", ErrNoIdentity)
+	default:
+		return noPath, fmt.Errorf("%w: set token-file, client-id with client-secret or client-secret-file, or type to one of %s",
+			ErrNoIdentity, strings.Join(slices.Sorted(maps.Keys(factories)), ", "))
+	}
+}
+
+// CanObtainToken reports whether NewTokenSourceFromConfig has a way to get a
+// token from c, so that a service can reject its config before start-up. It
+// returns nil when c has a type in DefaultTokenSourceFactories, a token file,
+// or a client ID with a client secret or secret file. Otherwise it returns an
+// error wrapping ErrNoIdentity that says what is missing, or
+// ErrClientSecretConflict.
+//
+// The zero ClientConfig cannot obtain a token. A caller for which an identity
+// is optional should check for that first, as NewIdentityClient does.
+//
+// It does no I/O, so a nil result does not mean that the token file, secret
+// file or TLS files can be read, or that the provider accepts the credentials.
+// It does not know about factories passed to
+// NewTokenSourceFromConfigWithFactories.
+func (c *ClientConfig) CanObtainToken() error {
+	_, err := tokenSourcePathFor(c, defaultTokenSourceFactories)
+	return err
 }
 
 type fileTokenSource struct {
