@@ -13,6 +13,7 @@ import (
 	"github.com/dioad/auth/oidc/aws"
 	"github.com/dioad/auth/oidc/flyio"
 	"github.com/dioad/auth/oidc/githubactions"
+	"github.com/dioad/util"
 )
 
 // These tests verify that validators created with provider-specific Type
@@ -122,7 +123,7 @@ func githubActionsToken(t *testing.T) string {
 // the flyio.PrincipalSource to extract principal identity.
 func TestFlyioValidatorProducesTypedClaims(t *testing.T) {
 	cfg := &oidc.ValidatorConfig{
-		HMACSecret:        testHMACSecret,
+		HMACSecret:        *util.NewMaskedString(testHMACSecret),
 		AllowInsecureHMAC: true,
 		Audiences:         []string{"test"},
 	}
@@ -152,7 +153,7 @@ func TestFlyioValidatorProducesTypedClaims(t *testing.T) {
 // the nested STS namespace claims.
 func TestAWSValidatorProducesTypedClaims(t *testing.T) {
 	cfg := &oidc.ValidatorConfig{
-		HMACSecret:        testHMACSecret,
+		HMACSecret:        *util.NewMaskedString(testHMACSecret),
 		AllowInsecureHMAC: true,
 		Audiences:         []string{"test"},
 	}
@@ -182,7 +183,7 @@ func TestAWSValidatorProducesTypedClaims(t *testing.T) {
 // *githubactions.Claims.
 func TestGitHubActionsValidatorProducesTypedClaims(t *testing.T) {
 	cfg := &oidc.ValidatorConfig{
-		HMACSecret:        testHMACSecret,
+		HMACSecret:        *util.NewMaskedString(testHMACSecret),
 		AllowInsecureHMAC: true,
 		Audiences:         []string{"test"},
 	}
@@ -213,7 +214,7 @@ func TestGitHubActionsValidatorProducesTypedClaims(t *testing.T) {
 // This ensures backwards compatibility.
 func TestDefaultTypeProducesGenericClaims(t *testing.T) {
 	cfg := &oidc.ValidatorConfig{
-		HMACSecret:        testHMACSecret,
+		HMACSecret:        *util.NewMaskedString(testHMACSecret),
 		AllowInsecureHMAC: true,
 		Audiences:         []string{"test"},
 		// Type intentionally not set — should use default (IntrospectionResponse)
@@ -237,7 +238,7 @@ func TestDefaultTypeProducesGenericClaims(t *testing.T) {
 // option can override the claims factory regardless of config Type.
 func TestCustomClaimsValidatorOption(t *testing.T) {
 	cfg := &oidc.ValidatorConfig{
-		HMACSecret:        testHMACSecret,
+		HMACSecret:        *util.NewMaskedString(testHMACSecret),
 		AllowInsecureHMAC: true,
 		Audiences:         []string{"test"},
 		// Type not set — factory override should take effect
@@ -294,7 +295,7 @@ func TestMultiValidatorAppliesTheCallersCustomClaims(t *testing.T) {
 
 	newConfig := func(providerType string) oidc.ValidatorConfig {
 		cfg := oidc.ValidatorConfig{
-			HMACSecret:        testHMACSecret,
+			HMACSecret:        *util.NewMaskedString(testHMACSecret),
 			AllowInsecureHMAC: true,
 			Audiences:         []string{"test"},
 

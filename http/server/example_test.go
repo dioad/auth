@@ -12,6 +12,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"github.com/dioad/lifecycle"
+	"github.com/dioad/util"
 
 	"github.com/dioad/auth/http/server"
 	"github.com/dioad/auth/oidc"
@@ -27,7 +28,7 @@ import (
 // real configuration names an issuer, and the keys are fetched from it.
 func ExampleOAuth2ValidatorHandler() {
 	middleware, err := server.OAuth2ValidatorHandler([]oidc.ValidatorConfig{{
-		HMACSecret:        "example-secret",
+		HMACSecret:        *util.NewMaskedString("example-secret"),
 		AllowInsecureHMAC: true,
 		Audiences:         []string{"my-api"},
 	}})

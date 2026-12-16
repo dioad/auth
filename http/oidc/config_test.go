@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	authoidc "github.com/dioad/auth/oidc"
+	"github.com/dioad/util"
 )
 
 func TestConfigAliases_CompatibleWithCanonicalOIDCConfig(t *testing.T) {
@@ -15,7 +16,7 @@ func TestConfigAliases_CompatibleWithCanonicalOIDCConfig(t *testing.T) {
 		ProviderMap: authoidc.ProviderMap{
 			"oidc": {
 				ClientID:     "client-id",
-				ClientSecret: "client-secret",
+				ClientSecret: *util.NewMaskedString("client-secret"),
 				Callback:     "https://console.example/auth/callback",
 				Scopes:       []string{"openid", "profile", "email"},
 				DiscoveryURL: "https://issuer.example/.well-known/openid-configuration",

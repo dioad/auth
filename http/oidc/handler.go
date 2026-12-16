@@ -59,7 +59,7 @@ func NewHandler(config authoidc.Config, store sessions.Store) *Handler {
 			scopes = provider.Scopes
 		}
 		goth.UseProviders(
-			github.New(provider.ClientID, provider.ClientSecret, provider.Callback, scopes...),
+			github.New(provider.ClientID, provider.ClientSecret.UnmaskedString(), provider.Callback, scopes...),
 		)
 	}
 
@@ -71,7 +71,7 @@ func NewHandler(config authoidc.Config, store sessions.Store) *Handler {
 			scopes = provider.Scopes
 		}
 
-		oidcProvider, err := oidcprovider.New(provider.ClientID, provider.ClientSecret, provider.Callback, provider.DiscoveryURL, scopes...)
+		oidcProvider, err := oidcprovider.New(provider.ClientID, provider.ClientSecret.UnmaskedString(), provider.Callback, provider.DiscoveryURL, scopes...)
 		if err != nil {
 			return nil
 		}

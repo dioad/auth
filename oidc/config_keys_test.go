@@ -55,7 +55,7 @@ func TestValidatorConfig_ReadsKebabCaseKeys(t *testing.T) {
 	assert.Equal(t, []string{"HS256", "HS384"}, cfg.SignatureAlgorithms)
 	assert.Equal(t, 30, cfg.AllowedClockSkew)
 	assert.Equal(t, map[string]any{"role": "admin"}, cfg.ClaimPredicate)
-	assert.Equal(t, "0123456789abcdef0123456789abcdef", cfg.HMACSecret)
+	assert.Equal(t, "0123456789abcdef0123456789abcdef", cfg.HMACSecret.UnmaskedString())
 	assert.True(t, cfg.AllowInsecureHMAC)
 	assert.Empty(t, cfg.DeprecatedKeys())
 }

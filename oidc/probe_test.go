@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dioad/auth/oidc"
+	"github.com/dioad/util"
 )
 
 // fakeIssuer serves an OIDC discovery document and a JWKS, counting discovery
@@ -46,7 +47,7 @@ const oneKey = `{"keys":[{"kty":"RSA","kid":"k1"}]}`
 func TestProbeValidators_PassesWithoutKeyFetchingValidators(t *testing.T) {
 	t.Parallel()
 
-	hmac := []oidc.ValidatorConfig{{Issuer: "https://issuer.example", HMACSecret: "s3cr3t", AllowInsecureHMAC: true}}
+	hmac := []oidc.ValidatorConfig{{Issuer: "https://issuer.example", HMACSecret: *util.NewMaskedString("s3cr3t"), AllowInsecureHMAC: true}}
 
 	assert.NoError(t, oidc.ProbeValidators(t.Context(), nil, nil))
 	assert.NoError(t, oidc.ProbeValidators(t.Context(), hmac, nil))

@@ -14,6 +14,7 @@ import (
 	"github.com/dioad/auth/oidc"
 	"github.com/dioad/net/authz"
 	nethttp "github.com/dioad/net/http"
+	"github.com/dioad/util"
 )
 
 func serve(t *testing.T, chain []nethttp.Middleware, r *http.Request) *httptest.ResponseRecorder {
@@ -39,7 +40,7 @@ func TestAPIMiddlewares_WithoutValidatorsOnlyExtractsThePrincipal(t *testing.T) 
 func TestAPIMiddlewares_ValidatorsRejectARequestWithoutAToken(t *testing.T) {
 	t.Parallel()
 
-	validators := []oidc.ValidatorConfig{{Issuer: "https://issuer.example", HMACSecret: "0123456789abcdef0123456789abcdef", AllowInsecureHMAC: true}}
+	validators := []oidc.ValidatorConfig{{Issuer: "https://issuer.example", HMACSecret: *util.NewMaskedString("0123456789abcdef0123456789abcdef"), AllowInsecureHMAC: true}}
 	chain, err := server.APIMiddlewares(validators, auth.NewAllowAllPrincipalExtractor())
 	require.NoError(t, err)
 
@@ -95,7 +96,7 @@ func TestAPIMiddlewares_PrincipalACLAdmitsOnlyWhatItAllows(t *testing.T) {
 func TestAPIMiddlewares_PrincipalACLRunsAfterValidationAndExtraction(t *testing.T) {
 	t.Parallel()
 
-	validators := []oidc.ValidatorConfig{{Issuer: "https://issuer.example", HMACSecret: "0123456789abcdef0123456789abcdef", AllowInsecureHMAC: true}}
+	validators := []oidc.ValidatorConfig{{Issuer: "https://issuer.example", HMACSecret: *util.NewMaskedString("0123456789abcdef0123456789abcdef"), AllowInsecureHMAC: true}}
 	chain, err := server.APIMiddlewares(validators, auth.NewAllowAllPrincipalExtractor(),
 		server.WithCookieTokenName("session"), server.WithPrincipalACL(authz.PrincipalACLConfig{}))
 	require.NoError(t, err)
