@@ -39,7 +39,8 @@ func KeyFetchingIssuers(validators []ValidatorConfig) []string {
 	var issuers []string
 	seen := make(map[string]bool)
 	for _, v := range validators {
-		if v.withDeprecatedKeys().HMACSecret.UnmaskedString() != "" {
+		secret := v.withDeprecatedKeys().HMACSecret
+		if secret.UnmaskedString() != "" {
 			continue
 		}
 		issuer := v.Issuer
