@@ -14,6 +14,7 @@ import (
 	"github.com/dioad/auth/http/middleware"
 	"github.com/dioad/auth/http/server"
 	"github.com/dioad/auth/oidc"
+	"github.com/dioad/util"
 )
 
 // ExamplePrincipalExtractionHandler is the usual API chain: validate the
@@ -24,7 +25,7 @@ import (
 // an identity provider. That is for local development and tests only.
 func ExamplePrincipalExtractionHandler() {
 	validate, err := server.OAuth2ValidatorHandler([]oidc.ValidatorConfig{{
-		HMACSecret:        "example-secret",
+		HMACSecret:        *util.NewMaskedString("example-secret"),
 		AllowInsecureHMAC: true,
 		Audiences:         []string{"my-api"},
 	}})

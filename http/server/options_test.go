@@ -16,6 +16,7 @@ import (
 	oidcmw "github.com/dioad/auth/http/middleware/oidc"
 	"github.com/dioad/auth/oidc"
 	nethttp "github.com/dioad/net/http"
+	"github.com/dioad/util"
 )
 
 // startTestServer starts a real nethttp.Server on a loopback port, since
@@ -129,7 +130,7 @@ const testHMACSecret = "test-secret"
 
 func hmacValidatorConfig() []oidc.ValidatorConfig {
 	return []oidc.ValidatorConfig{{
-		HMACSecret:        testHMACSecret,
+		HMACSecret:        *util.NewMaskedString(testHMACSecret),
 		AllowInsecureHMAC: true,
 		Audiences:         []string{"test-audience"},
 	}}

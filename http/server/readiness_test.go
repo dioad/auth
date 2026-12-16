@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dioad/lifecycle"
+	"github.com/dioad/util"
 
 	"github.com/dioad/auth/http/server"
 	"github.com/dioad/auth/oidc"
@@ -80,7 +81,7 @@ func TestAddValidatorCheck_AddsNothingWithoutKeyFetchingValidators(t *testing.T)
 		validators []oidc.ValidatorConfig
 	}{
 		{"no validators", nil},
-		{"only HMAC validators", []oidc.ValidatorConfig{{Issuer: "https://issuer.example", HMACSecret: "s3cr3t", AllowInsecureHMAC: true}}},
+		{"only HMAC validators", []oidc.ValidatorConfig{{Issuer: "https://issuer.example", HMACSecret: *util.NewMaskedString("s3cr3t"), AllowInsecureHMAC: true}}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

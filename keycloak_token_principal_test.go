@@ -12,6 +12,7 @@ import (
 
 	"github.com/dioad/auth"
 	"github.com/dioad/auth/oidc"
+	"github.com/dioad/util"
 )
 
 const keycloakTestSecret = "keycloak-shaped-token-secret"
@@ -63,7 +64,7 @@ func TestKeycloakAccessToken_DecodesIntoIntrospectionClaims(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			cfg := oidc.ValidatorConfig{HMACSecret: keycloakTestSecret, AllowInsecureHMAC: true, Audiences: []string{"test"}}
+			cfg := oidc.ValidatorConfig{HMACSecret: *util.NewMaskedString(keycloakTestSecret), AllowInsecureHMAC: true, Audiences: []string{"test"}}
 			v, err := oidc.NewMultiValidatorFromConfig([]oidc.ValidatorConfig{cfg},
 				jwtvalidator.WithCustomClaims(func() *oidc.IntrospectionResponse { return &oidc.IntrospectionResponse{} }))
 			require.NoError(t, err)

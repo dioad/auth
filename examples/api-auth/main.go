@@ -24,6 +24,7 @@ import (
 	"github.com/dioad/auth/http/middleware"
 	"github.com/dioad/auth/http/server"
 	"github.com/dioad/auth/oidc"
+	"github.com/dioad/util"
 
 	diohttp "github.com/dioad/net/http"
 )
@@ -133,7 +134,7 @@ func validatorConfigFromEnv() ([]oidc.ValidatorConfig, error) {
 	if secret := os.Getenv("HMAC_SECRET"); secret != "" {
 		// A shared secret is for local development and CI only.
 		return []oidc.ValidatorConfig{{
-			HMACSecret:        secret,
+			HMACSecret:        *util.NewMaskedString(secret),
 			AllowInsecureHMAC: true,
 			Audiences:         []string{audience},
 		}}, nil

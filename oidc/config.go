@@ -3,9 +3,8 @@ package oidc
 import (
 	"cmp"
 
-	"github.com/dioad/util"
-
 	"github.com/dioad/net/tls"
+	"github.com/dioad/util"
 )
 
 // EndpointConfig describes the issuer endpoint and any provider-specific options.
@@ -103,7 +102,7 @@ type ValidatorConfig struct {
 	// used directly as the signing key. Intended for local development and
 	// smoke testing only; never use a static shared secret in production.
 	// Requires AllowInsecureHMAC: true to prevent accidental production use.
-	HMACSecret string `desc:"shared secret for HS256, HS384 and HS512 validation, skipping JWKS discovery; local development only and requires allow-insecure-hmac" json:"hmac_secret,omitempty" mapstructure:"hmac-secret"`
+	HMACSecret util.MaskedString `desc:"shared secret for HS256, HS384 and HS512 validation, skipping JWKS discovery; local development only and requires allow-insecure-hmac" json:"hmac_secret,omitzero" mapstructure:"hmac-secret"`
 
 	// AllowInsecureHMAC must be set to true when HMACSecret is used. This
 	// explicit opt-in acknowledges that HMAC shared secrets are not suitable
@@ -128,7 +127,7 @@ type deprecatedValidatorKeys struct {
 	// Deprecated: set ClaimPredicate, read from claim-predicates.
 	DeprecatedClaimPredicate map[string]any `flag:",hidden" json:"-" mapstructure:"claim_predicates"`
 	// Deprecated: set HMACSecret, read from hmac-secret.
-	DeprecatedHMACSecret string `flag:",hidden" json:"-" mapstructure:"hmac_secret"`
+	DeprecatedHMACSecret util.MaskedString `flag:",hidden" json:"-" mapstructure:"hmac_secret"`
 	// Deprecated: set AllowInsecureHMAC, read from allow-insecure-hmac.
 	DeprecatedAllowInsecureHMAC bool `flag:",hidden" json:"-" mapstructure:"allow_insecure_hmac"`
 }
@@ -150,7 +149,7 @@ func (c ValidatorConfig) DeprecatedKeys() []string {
 	add(len(d.DeprecatedSignatureAlgorithms) > 0, "signature_algorithms")
 	add(d.DeprecatedAllowedClockSkew != 0, "allowed_clock_skew_seconds")
 	add(len(d.DeprecatedClaimPredicate) > 0, "claim_predicates")
-	add(d.DeprecatedHMACSecret != "", "hmac_secret")
+	add(d.DeprecatedHMACSecret.UnmaskedString() != "", "hmac_secret")
 	add(d.DeprecatedAllowInsecureHMAC, "allow_insecure_hmac")
 	return keys
 }
@@ -169,7 +168,10 @@ func (c ValidatorConfig) withDeprecatedKeys() ValidatorConfig {
 	if len(c.ClaimPredicate) == 0 {
 		c.ClaimPredicate = d.DeprecatedClaimPredicate
 	}
-	c.HMACSecret = cmp.Or(c.HMACSecret, d.DeprecatedHMACSecret)
+	// Not cmp.Or: an empty MaskedString need not be the zero value.
+	if c.HMACSecret.UnmaskedString() == "" {
+		c.HMACSecret = d.DeprecatedHMACSecret
+	}
 	c.AllowInsecureHMAC = c.AllowInsecureHMAC || d.DeprecatedAllowInsecureHMAC
 	return c
 }
@@ -181,9 +183,9 @@ type TrustConfig struct {
 
 // ProviderConfig represents a single web provider configuration for Goth callbacks.
 type ProviderConfig struct {
-	ClientID     string `desc:"OAuth 2.0 client identifier registered with the provider" json:"client_id"     mapstructure:"client-id"`
-	ClientSecret string `desc:"OAuth 2.0 client secret registered with the provider"     json:"client_secret" mapstructure:"client-secret"`
-	Callback     string `desc:"callback URL registered with the provider"                json:"callback"      mapstructure:"callback"`
+	ClientID     string            `desc:"OAuth 2.0 client identifier registered with the provider" json:"client_id"     mapstructure:"client-id"`
+	ClientSecret util.MaskedString `desc:"OAuth 2.0 client secret registered with the provider"     json:"client_secret" mapstructure:"client-secret"`
+	Callback     string            `desc:"callback URL registered with the provider"                json:"callback"      mapstructure:"callback"`
 	// Scopes is optional and only used by browser/login-oriented integrations.
 	Scopes []string `desc:"OAuth 2.0 scopes to request; only used by browser login integrations" json:"scopes,omitzero" mapstructure:"scopes,omitzero"`
 	// DiscoveryURL is optional and allows overriding provider discovery behavior

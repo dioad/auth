@@ -13,13 +13,14 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dioad/auth/oidc"
+	"github.com/dioad/util"
 )
 
 // TestHMACValidatorAcceptsAnyIssuer verifies that HMAC mode accepts tokens
 // with any issuer claim, enabling flexible local smoke testing.
 func TestHMACValidatorAcceptsAnyIssuer(t *testing.T) {
 	cfg := &oidc.ValidatorConfig{
-		HMACSecret:        "test-secret",
+		HMACSecret:        *util.NewMaskedString("test-secret"),
 		AllowInsecureHMAC: true,
 		Audiences:         []string{"test"}, // Required by validator
 		// Issuer omitted to test synthetic issuer path
@@ -50,7 +51,7 @@ func TestHMACValidatorAcceptsAnyIssuer(t *testing.T) {
 // iss claim are rejected (validator library requirement).
 func TestHMACValidatorRejectsEmptyIssuer(t *testing.T) {
 	cfg := &oidc.ValidatorConfig{
-		HMACSecret:        "test-secret",
+		HMACSecret:        *util.NewMaskedString("test-secret"),
 		AllowInsecureHMAC: true,
 		Audiences:         []string{"test"}, // Required by validator
 	}
@@ -83,7 +84,7 @@ func TestHMACValidatorRejectsEmptyIssuer(t *testing.T) {
 // claim as an acceptable issuer to match against.
 func TestHMACValidatorRejectsEmptyStringIssuer(t *testing.T) {
 	cfg := &oidc.ValidatorConfig{
-		HMACSecret:        "test-secret",
+		HMACSecret:        *util.NewMaskedString("test-secret"),
 		AllowInsecureHMAC: true,
 		Audiences:         []string{"test"},
 	}
@@ -161,7 +162,7 @@ func TestNormalValidatorEnforcesIssuer(t *testing.T) {
 // algorithm is configured.
 func TestHMACValidatorEnforcesHS256Algorithm(t *testing.T) {
 	cfg := &oidc.ValidatorConfig{
-		HMACSecret:         "test-secret",
+		HMACSecret:         *util.NewMaskedString("test-secret"),
 		AllowInsecureHMAC:  true,
 		SignatureAlgorithm: "RS256", // Asymmetric algorithm incompatible with HMAC
 		Audiences:          []string{"test"},
@@ -190,7 +191,7 @@ func TestHMACValidatorEnforcesHS256Algorithm(t *testing.T) {
 
 func TestHMACValidatorFiltersNonHMACAlgorithmsFromList(t *testing.T) {
 	cfg := &oidc.ValidatorConfig{
-		HMACSecret:          "test-secret",
+		HMACSecret:          *util.NewMaskedString("test-secret"),
 		AllowInsecureHMAC:   true,
 		SignatureAlgorithms: []string{"RS256", "HS256"},
 		Audiences:           []string{"test"},
@@ -238,7 +239,7 @@ func TestHMACValidatorFiltersNonHMACAlgorithmsFromMiddleOfList(t *testing.T) {
 	require.NoError(t, keySet.AddKey(jwkKey))
 
 	cfg := &oidc.ValidatorConfig{
-		HMACSecret:          secret,
+		HMACSecret:          *util.NewMaskedString(secret),
 		AllowInsecureHMAC:   true,
 		SignatureAlgorithms: []string{"HS256", "RS256", "HS384"},
 		Audiences:           []string{"test"},
@@ -280,7 +281,7 @@ func TestHMACValidatorFiltersNonHMACAlgorithmsFromMiddleOfList(t *testing.T) {
 // seconds would be rejected. It must now be accepted.
 func TestValidatorDefaultsAllowedClockSkewToOneMinute(t *testing.T) {
 	cfg := &oidc.ValidatorConfig{
-		HMACSecret:        "test-secret",
+		HMACSecret:        *util.NewMaskedString("test-secret"),
 		AllowInsecureHMAC: true,
 		Issuer:            "test-issuer",
 		Audiences:         []string{"test"},
@@ -326,7 +327,7 @@ func TestHMACValidatorWithCustomKeyFuncAndNoIssuer(t *testing.T) {
 	}
 
 	cfg := &oidc.ValidatorConfig{
-		HMACSecret:        "test-secret", // Indicates HMAC mode
+		HMACSecret:        *util.NewMaskedString("test-secret"), // Indicates HMAC mode
 		AllowInsecureHMAC: true,
 		Audiences:         []string{"test"},
 		// Issuer omitted, and custom keyFunc provided
@@ -380,7 +381,7 @@ func TestNormalValidatorRequiresAudiences(t *testing.T) {
 // is enforced. Tokens carrying that audience are accepted; others are rejected.
 func TestHMACValidatorWithNoAudiencesUsesLocalSmokeDefault(t *testing.T) {
 	cfg := &oidc.ValidatorConfig{
-		HMACSecret:        "test-secret",
+		HMACSecret:        *util.NewMaskedString("test-secret"),
 		AllowInsecureHMAC: true,
 		// Audiences intentionally omitted to test the "local-smoke" default path
 	}
@@ -421,7 +422,7 @@ func TestHMACValidatorWithNoAudiencesUsesLocalSmokeDefault(t *testing.T) {
 // along with an explicit issuer, the issuer is still enforced (not bypassed).
 func TestHMACValidatorEnforcesExplicitIssuer(t *testing.T) {
 	cfg := &oidc.ValidatorConfig{
-		HMACSecret:        "test-secret",
+		HMACSecret:        *util.NewMaskedString("test-secret"),
 		AllowInsecureHMAC: true,
 		Issuer:            "https://example.com", // Explicit issuer
 		Audiences:         []string{"test"},
@@ -473,7 +474,7 @@ func TestHMACValidatorEnforcesExplicitIssuer(t *testing.T) {
 // stay nil rather than being set to a partially-populated struct.
 func TestHMACValidatorSwallowsIntrospectionParseFailure(t *testing.T) {
 	cfg := &oidc.ValidatorConfig{
-		HMACSecret:        "test-secret",
+		HMACSecret:        *util.NewMaskedString("test-secret"),
 		AllowInsecureHMAC: true,
 		Audiences:         []string{"test"},
 	}
@@ -503,7 +504,7 @@ func TestHMACValidatorSwallowsIntrospectionParseFailure(t *testing.T) {
 
 func TestHMACValidatorPopulatesIntrospectionCustomClaims(t *testing.T) {
 	cfg := &oidc.ValidatorConfig{
-		HMACSecret:        "test-secret",
+		HMACSecret:        *util.NewMaskedString("test-secret"),
 		AllowInsecureHMAC: true,
 		Audiences:         []string{"test"},
 	}
@@ -659,7 +660,7 @@ func TestNewValidatorFromConfigWithOptions_WrapsSignatureAlgorithmResolutionErro
 // explicitly set to true.
 func TestNewValidatorFromConfigWithOptions_RejectsHMACSecretWithoutAllowInsecureHMAC(t *testing.T) {
 	cfg := &oidc.ValidatorConfig{
-		HMACSecret: "test-secret",
+		HMACSecret: *util.NewMaskedString("test-secret"),
 		Audiences:  []string{"test"},
 		// AllowInsecureHMAC intentionally omitted (defaults to false).
 	}
