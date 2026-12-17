@@ -59,8 +59,8 @@ github.com/dioad/lifecycle v0.4.0 h1:oRmM2AY+4BLlrwm9mAMp82QCNo+wGASZA1xwlLd8kGI
 github.com/dioad/lifecycle v0.4.0/go.mod h1:o84RixfNcp4pkqTCE7Jw87JTYMrE+/z55TNErGRrCnI=
 github.com/dioad/net v0.78.1 h1:XsmJl4t22/va0SSWqGzKyA0ILgrSTtPAuiaSAy6DA5I=
 github.com/dioad/net v0.78.1/go.mod h1:gv9B5TQTN34bkBEtW2mbxKdZp0eobnO0K7jXEMV9Nig=
-github.com/dioad/util v0.7.0 h1:DdSits6ZE/m6FSkSHLrPFehJJT7VlDGxxHkiZQ4xzaQ=
-github.com/dioad/util v0.7.0/go.mod h1:FqqqoXSEV4Mh2DEYzw4rsWReDvyykQItBgrsj6w14FY=
+github.com/dioad/util v0.9.0 h1:VtNfpG4S6Snfo7Nr5KQ1jH4PJM1rHtZdHBoEKwv+fEw=
+github.com/dioad/util v0.9.0/go.mod h1:as1/yTMVki2T1AdlEZ3vhPzig5+CO35rKBltzDItpwc=
 github.com/felixge/httpsnoop v1.1.0 h1:3YtUj32ZZkqZtt3sZZsClsymw/QDuVfpNhoA31zeORc=
 github.com/felixge/httpsnoop v1.1.0/go.mod h1:Zqxgdd+1Rkcz8euOqdr7lqgCRJztwr5hp9vDSi5UZCE=
 github.com/go-acme/lego/v5 v5.9.0 h1:lcUQQWIDf5FB5oEJ8bVkJX1hL3QNyrwQh7houyMNyBY=

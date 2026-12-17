@@ -15,7 +15,7 @@ require (
 	github.com/dioad/generics v0.0.9
 	github.com/dioad/lifecycle v0.4.0
 	github.com/dioad/net v0.78.1
-	github.com/dioad/util v0.7.0
+	github.com/dioad/util v0.9.0
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/go-viper/mapstructure/v2 v2.5.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
