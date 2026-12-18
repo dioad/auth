@@ -21,10 +21,10 @@ type CommonConfig struct {
 type ClientConfig struct {
 	CommonConfig `mapstructure:",squash"`
 
-	AccessToken                      string `desc:"GitHub access token"                                       mapstructure:"access-token"`
-	AccessTokenFile                  string `desc:"file containing a GitHub access token"                     mapstructure:"access-token-file"`
-	EnableAccessTokenFromEnvironment bool   `desc:"read the access token from an environment variable"        mapstructure:"enable-access-token-from-environment"`
-	EnvironmentVariableName          string `desc:"name of the environment variable holding the access token" mapstructure:"environment-variable-name"`
+	AccessToken                      util.MaskedString `desc:"GitHub access token"                                       mapstructure:"access-token"`
+	AccessTokenFile                  string            `desc:"file containing a GitHub access token"                     mapstructure:"access-token-file"`
+	EnableAccessTokenFromEnvironment bool              `desc:"read the access token from an environment variable"        mapstructure:"enable-access-token-from-environment"`
+	EnvironmentVariableName          string            `desc:"name of the environment variable holding the access token" mapstructure:"environment-variable-name"`
 }
 
 // ServerConfig contains configuration for a GitHub authentication server.
