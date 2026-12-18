@@ -43,7 +43,7 @@ func ExampleNewApp() {
 			LoginPath:    "/auth/login",
 			CookieSecure: true,
 		},
-		CookieEncryptionKey: strings.Repeat("0f", 32),
+		CookieEncryptionKey: *util.NewMaskedString(strings.Repeat("0f", 32)),
 		PostLoginPath:       "/",
 	}, api, staticFS)
 	if err != nil {
