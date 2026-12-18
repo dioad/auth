@@ -3,7 +3,7 @@ module github.com/dioad/auth
 go 1.27.0
 
 require (
-	github.com/auth0/go-jwt-middleware/v3 v3.4.0
+	github.com/auth0/go-jwt-middleware/v3 v3.4.1
 	github.com/aws/aws-sdk-go-v2 v1.49.0
 	github.com/aws/aws-sdk-go-v2/config v1.33.26
 	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.12
