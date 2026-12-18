@@ -33,7 +33,7 @@ func ResolveAccessToken(c ClientConfig) (string, error) {
 		}
 	}
 
-	if c.AccessToken == "" {
+	if c.AccessToken.UnmaskedString() == "" {
 		// load from c.AccessTokenFile
 		token, err := LoadAccessTokenFromFile(c.AccessTokenFile)
 		if err != nil {
@@ -42,5 +42,5 @@ func ResolveAccessToken(c ClientConfig) (string, error) {
 		return token.Token, nil
 	}
 
-	return c.AccessToken, nil
+	return c.AccessToken.UnmaskedString(), nil
 }

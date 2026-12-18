@@ -3,6 +3,7 @@ package github
 import (
 	"testing"
 
+	"github.com/dioad/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -10,7 +11,7 @@ import (
 func TestResolveAccessToken(t *testing.T) {
 	t.Run("StaticToken", func(t *testing.T) {
 		cfg := ClientConfig{
-			AccessToken: "static-token",
+			AccessToken: *util.NewMaskedString("static-token"),
 		}
 		token, err := ResolveAccessToken(cfg)
 		require.NoError(t, err)

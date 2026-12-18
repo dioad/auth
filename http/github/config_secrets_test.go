@@ -28,3 +28,21 @@ func TestServerConfig_ClientSecretIsMasked(t *testing.T) {
 		assert.NotContains(t, fmt.Sprintf(verb, cfg), secret, verb)
 	}
 }
+
+func TestClientConfig_AccessTokenIsMasked(t *testing.T) {
+	t.Parallel()
+
+	const secret = "plaintext-access-token"
+
+	var cfg ClientConfig
+	require.NoError(t, configcheck.Decode(map[string]any{"access-token": secret}, &cfg))
+	require.Equal(t, secret, cfg.AccessToken.UnmaskedString())
+
+	data, err := json.Marshal(cfg)
+	require.NoError(t, err)
+	assert.NotContains(t, string(data), secret)
+
+	for _, verb := range []string{"%v", "%+v", "%#v"} {
+		assert.NotContains(t, fmt.Sprintf(verb, cfg), secret, verb)
+	}
+}
