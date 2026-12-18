@@ -37,5 +37,5 @@ func TestFromMap(t *testing.T) {
 	}
 	cfg := FromMap(m)
 	assert.Equal(t, "id123", cfg.ClientID)
-	assert.Equal(t, "secret123", cfg.ClientSecret)
+	assert.Equal(t, "secret123", cfg.ClientSecret.UnmaskedString())
 }
