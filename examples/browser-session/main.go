@@ -17,6 +17,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/dioad/util"
+
 	"github.com/rs/zerolog"
 
 	"github.com/dioad/auth"
@@ -117,7 +119,7 @@ func configFromEnv() (browsersession.Config, error) {
 		OIDC: oidcmw.BrowserConfig{
 			Issuer:       os.Getenv("OIDC_ISSUER"),
 			ClientID:     os.Getenv("OIDC_CLIENT_ID"),
-			ClientSecret: os.Getenv("OIDC_CLIENT_SECRET"),
+			ClientSecret: *util.NewMaskedString(os.Getenv("OIDC_CLIENT_SECRET")),
 			RedirectURI:  envOr("OIDC_REDIRECT_URI", "http://127.0.0.1:8080/auth/callback"),
 			LoginPath:    "/auth/login",
 			// Required. Browsers treat 127.0.0.1 as a secure context, so a

@@ -3,6 +3,8 @@ package oidc_test
 import (
 	"fmt"
 
+	"github.com/dioad/util"
+
 	oidcmw "github.com/dioad/auth/http/middleware/oidc"
 )
 
@@ -10,7 +12,7 @@ func ExampleBrowserConfig_authenticatedConsoleDefaults() {
 	cfg := oidcmw.BrowserConfig{
 		Issuer:       "https://auth.example.com/realms/connect",
 		ClientID:     "connect-control-console",
-		ClientSecret: "super-secret",
+		ClientSecret: *util.NewMaskedString("super-secret"),
 		RedirectURI:  "https://control.example.com/auth/callback",
 		CookieSecure: true,
 	}
@@ -39,7 +41,7 @@ func ExampleBrowserConfig_customLoginPathAndScopes() {
 	cfg := oidcmw.BrowserConfig{
 		Issuer:       "https://issuer.example",
 		ClientID:     "admin-ui",
-		ClientSecret: "secret",
+		ClientSecret: *util.NewMaskedString("secret"),
 		RedirectURI:  "https://admin.example/auth/callback",
 		CookieSecure: true,
 		LoginPath:    "/console/login",
@@ -59,7 +61,7 @@ func ExampleBrowserConfig_Validate_insecureCookieRejected() {
 	cfg := oidcmw.BrowserConfig{
 		Issuer:       "https://issuer.example",
 		ClientID:     "admin-ui",
-		ClientSecret: "secret",
+		ClientSecret: *util.NewMaskedString("secret"),
 		RedirectURI:  "https://admin.example/auth/callback",
 		CookieSecure: false,
 	}
