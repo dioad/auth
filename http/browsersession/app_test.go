@@ -6,6 +6,8 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/dioad/util"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -18,7 +20,7 @@ func validAppConfig() browsersession.Config {
 		OIDC: oidcmw.BrowserConfig{
 			Issuer:       "https://idp.example",
 			ClientID:     "console",
-			ClientSecret: "console-secret",
+			ClientSecret: *util.NewMaskedString("console-secret"),
 			RedirectURI:  "https://console.example/auth/callback",
 			CookieSecure: true,
 		},
@@ -41,7 +43,7 @@ func TestNewApp_Validation(t *testing.T) {
 		{name: "no encryption key", mutate: func(c *browsersession.Config) { c.CookieEncryptionKey = "" }},
 		{name: "short encryption key", mutate: func(c *browsersession.Config) { c.CookieEncryptionKey = "0f0f" }},
 		{name: "insecure cookies", mutate: func(c *browsersession.Config) { c.OIDC.CookieSecure = false }},
-		{name: "no client secret", mutate: func(c *browsersession.Config) { c.OIDC.ClientSecret = "" }},
+		{name: "no client secret", mutate: func(c *browsersession.Config) { c.OIDC.ClientSecret = util.MaskedString{} }},
 		{name: "no redirect uri", mutate: func(c *browsersession.Config) { c.OIDC.RedirectURI = "" }},
 		{name: "no api handler", api: nil},
 	}

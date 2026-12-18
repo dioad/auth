@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing/fstest"
 
+	"github.com/dioad/util"
+
 	"github.com/dioad/auth/http/browsersession"
 	oidcmw "github.com/dioad/auth/http/middleware/oidc"
 	"github.com/dioad/auth/testutil"
@@ -36,7 +38,7 @@ func ExampleNewApp() {
 		OIDC: oidcmw.BrowserConfig{
 			Issuer:       idp.Issuer,
 			ClientID:     "console",
-			ClientSecret: "console-secret",
+			ClientSecret: *util.NewMaskedString("console-secret"),
 			RedirectURI:  "https://console.example/auth/callback",
 			LoginPath:    "/auth/login",
 			CookieSecure: true,

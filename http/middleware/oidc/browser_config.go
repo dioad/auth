@@ -37,7 +37,7 @@ type BrowserConfig struct {
 	// ClientID is the OAuth2/OIDC client identifier registered with the provider.
 	ClientID string `desc:"OAuth 2.0 client identifier registered with the provider" json:"client_id" mapstructure:"client-id"`
 	// ClientSecret is the confidential client secret used in code exchange.
-	ClientSecret string `desc:"confidential client secret used in the code exchange" json:"client_secret" mapstructure:"client-secret"`
+	ClientSecret util.MaskedString `desc:"confidential client secret used in the code exchange" json:"client_secret,omitzero" mapstructure:"client-secret"`
 	// Scopes controls requested OAuth2 scopes; defaults to openid/profile/email when omitted.
 	Scopes []string `desc:"OAuth 2.0 scopes to request; openid, profile and email when omitted" json:"scopes,omitzero" mapstructure:"scopes,omitzero"`
 	// RedirectURI is the absolute callback URL registered with the OIDC provider.
@@ -61,7 +61,7 @@ func (c BrowserConfig) Validate() error {
 	if strings.TrimSpace(c.ClientID) == "" {
 		return errors.New("client-id is required")
 	}
-	if strings.TrimSpace(c.ClientSecret) == "" {
+	if strings.TrimSpace(c.ClientSecret.UnmaskedString()) == "" {
 		return errors.New("client-secret is required")
 	}
 	if strings.TrimSpace(c.RedirectURI) == "" {
@@ -79,7 +79,7 @@ func (c BrowserConfig) ToClientConfig() authoidc.ClientConfig {
 	return authoidc.ClientConfig{
 		URL:          strings.TrimSpace(c.Issuer),
 		ClientID:     strings.TrimSpace(c.ClientID),
-		ClientSecret: *util.NewMaskedString(strings.TrimSpace(c.ClientSecret)),
+		ClientSecret: *util.NewMaskedString(strings.TrimSpace(c.ClientSecret.UnmaskedString())),
 	}
 }
 

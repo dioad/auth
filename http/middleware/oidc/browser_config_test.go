@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dioad/util"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -16,7 +18,7 @@ func TestBrowserConfigValidate(t *testing.T) {
 	valid := BrowserConfig{
 		Issuer:       "https://issuer.example",
 		ClientID:     "client-id",
-		ClientSecret: "client-secret",
+		ClientSecret: *util.NewMaskedString("client-secret"),
 		RedirectURI:  "https://console.example/auth/callback",
 		CookieSecure: true,
 	}
@@ -34,7 +36,7 @@ func TestBrowserConfigToOIDCConfigDefaults(t *testing.T) {
 	cfg := BrowserConfig{
 		Issuer:       "https://issuer.example",
 		ClientID:     "client-id",
-		ClientSecret: "client-secret",
+		ClientSecret: *util.NewMaskedString("client-secret"),
 		RedirectURI:  "https://console.example/auth/callback",
 		CookieSecure: true,
 	}
