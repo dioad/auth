@@ -12,6 +12,7 @@ import (
 
 	oidcmw "github.com/dioad/auth/http/middleware/oidc"
 	"github.com/dioad/auth/oidc"
+	"github.com/dioad/util"
 )
 
 // Config configures a browser session app.
@@ -26,7 +27,7 @@ type Config struct {
 	// CookieEncryptionKey encrypts the session cookies. It is 64 hexadecimal
 	// characters (an AES-256 key), for example from "openssl rand -hex 32".
 	// Changing it ends every session.
-	CookieEncryptionKey string `desc:"key that encrypts the session cookies, 64 hexadecimal characters such as from openssl rand -hex 32; changing it ends every session" mapstructure:"cookie-encryption-key"`
+	CookieEncryptionKey util.MaskedString `desc:"key that encrypts the session cookies, 64 hexadecimal characters such as from openssl rand -hex 32; changing it ends every session" mapstructure:"cookie-encryption-key"`
 
 	// PostLoginPath is where the browser is sent after login. Defaults to "/".
 	PostLoginPath string `desc:"path the browser is sent to after login" mapstructure:"post-login-path"`
@@ -70,7 +71,7 @@ func NewApp(cfg Config, apiHandler http.Handler, staticFS fs.FS) (*App, error) {
 	oidcCfg.RefreshCookie.Name = DefaultRefreshCookieName
 	oidcCfg.TokenExpiryCookie.Name = DefaultExpiryCookieName
 
-	cookies, err := NewCookieSet(cfg.CookieEncryptionKey, oidcCfg.TokenCookie, oidcCfg.RefreshCookie, oidcCfg.TokenExpiryCookie)
+	cookies, err := NewCookieSet(cfg.CookieEncryptionKey.UnmaskedString(), oidcCfg.TokenCookie, oidcCfg.RefreshCookie, oidcCfg.TokenExpiryCookie)
 	if err != nil {
 		return nil, err
 	}

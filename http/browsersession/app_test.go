@@ -24,7 +24,7 @@ func validAppConfig() browsersession.Config {
 			RedirectURI:  "https://console.example/auth/callback",
 			CookieSecure: true,
 		},
-		CookieEncryptionKey: strings.Repeat("0f", 32),
+		CookieEncryptionKey: *util.NewMaskedString(strings.Repeat("0f", 32)),
 	}
 }
 
@@ -40,8 +40,8 @@ func TestNewApp_Validation(t *testing.T) {
 		api    http.Handler
 		fs     fstest.MapFS
 	}{
-		{name: "no encryption key", mutate: func(c *browsersession.Config) { c.CookieEncryptionKey = "" }},
-		{name: "short encryption key", mutate: func(c *browsersession.Config) { c.CookieEncryptionKey = "0f0f" }},
+		{name: "no encryption key", mutate: func(c *browsersession.Config) { c.CookieEncryptionKey = util.MaskedString{} }},
+		{name: "short encryption key", mutate: func(c *browsersession.Config) { c.CookieEncryptionKey = *util.NewMaskedString("0f0f") }},
 		{name: "insecure cookies", mutate: func(c *browsersession.Config) { c.OIDC.CookieSecure = false }},
 		{name: "no client secret", mutate: func(c *browsersession.Config) { c.OIDC.ClientSecret = util.MaskedString{} }},
 		{name: "no redirect uri", mutate: func(c *browsersession.Config) { c.OIDC.RedirectURI = "" }},

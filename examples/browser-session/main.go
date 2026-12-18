@@ -126,7 +126,7 @@ func configFromEnv() (browsersession.Config, error) {
 			// Secure cookie still works over plain HTTP on localhost.
 			CookieSecure: true,
 		},
-		CookieEncryptionKey: os.Getenv("COOKIE_ENCRYPTION_KEY"),
+		CookieEncryptionKey: *util.NewMaskedString(os.Getenv("COOKIE_ENCRYPTION_KEY")),
 	}
 	if err := cfg.OIDC.Validate(); err != nil {
 		return cfg, fmt.Errorf("%w (set OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET and COOKIE_ENCRYPTION_KEY)", err)
