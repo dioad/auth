@@ -35,7 +35,7 @@ func (t *TokenSource) Token() (*oauth2.Token, error) {
 func NewGitHubAuthenticator(cfg ServerConfig) *Authenticator {
 	basicAuthTransport := github.BasicAuthTransport{
 		Username: cfg.ClientID,
-		Password: cfg.ClientSecret,
+		Password: cfg.ClientSecret.UnmaskedString(),
 	}
 
 	return &Authenticator{

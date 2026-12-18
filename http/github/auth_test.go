@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dioad/auth/authctx"
+	"github.com/dioad/util"
 )
 
 const (
@@ -60,7 +61,7 @@ func newStubbedAuthenticator(t *testing.T, stub githubAPIStub) *Authenticator {
 	server := httptest.NewServer(stub)
 	t.Cleanup(server.Close)
 
-	cfg := ServerConfig{ClientID: testClientID, ClientSecret: "test-client-secret"}
+	cfg := ServerConfig{ClientID: testClientID, ClientSecret: *util.NewMaskedString("test-client-secret")}
 	authenticator := NewGitHubAuthenticator(cfg)
 	baseURL := server.URL + "/"
 	client, err := github.NewClient(github.WithHTTPClient(server.Client()), github.WithURLs(&baseURL, nil))
