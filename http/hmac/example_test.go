@@ -9,6 +9,7 @@ import (
 
 	authhttp "github.com/dioad/auth/authctx"
 	"github.com/dioad/auth/http/hmac"
+	"github.com/dioad/util"
 )
 
 // Example demonstrates basic HMAC client-server authentication.
@@ -19,7 +20,7 @@ func Example() {
 
 	// Create a server with HMAC authentication
 	handler := hmac.NewHandler(hmac.ServerConfig{
-		SharedKey: sharedSecret,
+		SharedKey: *util.NewMaskedString(sharedSecret),
 	})
 
 	// Wrap the API handler
@@ -37,7 +38,7 @@ func Example() {
 	clientAuth := hmac.ClientAuth{
 		Config: hmac.ClientConfig{
 			CommonConfig: hmac.CommonConfig{
-				SharedKey: sharedSecret,
+				SharedKey: *util.NewMaskedString(sharedSecret),
 			},
 			Principal: userID,
 		},
@@ -78,7 +79,7 @@ func ExampleClientAuth_AddAuth() {
 	const userID = "alice"
 
 	handler := hmac.NewHandler(hmac.ServerConfig{
-		SharedKey:     sharedSecret,
+		SharedKey:     *util.NewMaskedString(sharedSecret),
 		SignedHeaders: []string{"X-Custom-Header"},
 	})
 
@@ -93,7 +94,7 @@ func ExampleClientAuth_AddAuth() {
 	clientAuth := hmac.ClientAuth{
 		Config: hmac.ClientConfig{
 			CommonConfig: hmac.CommonConfig{
-				SharedKey:     sharedSecret,
+				SharedKey:     *util.NewMaskedString(sharedSecret),
 				SignedHeaders: []string{"X-Custom-Header"},
 			},
 			Principal: userID,
@@ -123,7 +124,7 @@ func ExampleClientAuth_AddAuth_requestBinding() {
 
 	// Server configures HMAC to sign the X-JWT-Token header
 	handler := hmac.NewHandler(hmac.ServerConfig{
-		SharedKey:     sharedSecret,
+		SharedKey:     *util.NewMaskedString(sharedSecret),
 		SignedHeaders: []string{"X-JWT-Token"},
 	})
 
@@ -139,7 +140,7 @@ func ExampleClientAuth_AddAuth_requestBinding() {
 	clientAuth := hmac.ClientAuth{
 		Config: hmac.ClientConfig{
 			CommonConfig: hmac.CommonConfig{
-				SharedKey:     sharedSecret,
+				SharedKey:     *util.NewMaskedString(sharedSecret),
 				SignedHeaders: []string{"X-JWT-Token"},
 			},
 			Principal: "client-app",

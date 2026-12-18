@@ -108,7 +108,7 @@ func TestWithServerAuth_NonOIDC_RegistersNoLoginRoutes(t *testing.T) {
 	cfg := authhttp.ServerConfig{
 		Type: "hmac",
 		HMACAuthConfig: hmac.ServerConfig{
-			CommonConfig: hmac.CommonConfig{SharedKey: "test-shared-key"},
+			CommonConfig: hmac.CommonConfig{SharedKey: *util.NewMaskedString("test-shared-key")},
 		},
 	}
 

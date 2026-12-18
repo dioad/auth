@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/dioad/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -21,7 +22,7 @@ func TestClientAuth_AddAuth_PropagatesBodyReadError(t *testing.T) {
 	require.NoError(t, err)
 	req.Body = erroringReadCloser{}
 
-	auth := ClientAuth{Config: ClientConfig{CommonConfig: CommonConfig{SharedKey: "secret"}, Principal: "user"}}
+	auth := ClientAuth{Config: ClientConfig{CommonConfig: CommonConfig{SharedKey: *util.NewMaskedString("secret")}, Principal: "user"}}
 	err = auth.AddAuth(req)
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "failed to read request body")
@@ -32,7 +33,7 @@ func TestClientAuth_AddAuth_SetsGetBodyWhenAbsent(t *testing.T) {
 	require.NoError(t, err)
 	req.GetBody = nil
 
-	auth := ClientAuth{Config: ClientConfig{CommonConfig: CommonConfig{SharedKey: "secret"}, Principal: "user"}}
+	auth := ClientAuth{Config: ClientConfig{CommonConfig: CommonConfig{SharedKey: *util.NewMaskedString("secret")}, Principal: "user"}}
 	require.NoError(t, auth.AddAuth(req))
 
 	require.NotNil(t, req.GetBody, "GetBody must be set so the request can be retried")
@@ -53,7 +54,7 @@ func TestClientAuth_AddAuth_DoesNotReplaceExistingGetBody(t *testing.T) {
 		return io.NopCloser(bytes.NewBufferString("caller-provided")), nil
 	}
 
-	auth := ClientAuth{Config: ClientConfig{CommonConfig: CommonConfig{SharedKey: "secret"}, Principal: "user"}}
+	auth := ClientAuth{Config: ClientConfig{CommonConfig: CommonConfig{SharedKey: *util.NewMaskedString("secret")}, Principal: "user"}}
 	require.NoError(t, auth.AddAuth(req))
 
 	rc, err := req.GetBody()
@@ -68,7 +69,7 @@ func TestClientAuth_AddAuth_OmitsSignedHeadersHeaderWhenNoneConfigured(t *testin
 	req, err := http.NewRequest(http.MethodGet, "http://example.com/api", nil)
 	require.NoError(t, err)
 
-	auth := ClientAuth{Config: ClientConfig{CommonConfig: CommonConfig{SharedKey: "secret"}, Principal: "user"}}
+	auth := ClientAuth{Config: ClientConfig{CommonConfig: CommonConfig{SharedKey: *util.NewMaskedString("secret")}, Principal: "user"}}
 	require.NoError(t, auth.AddAuth(req))
 
 	_, present := req.Header[DefaultSignedHeadersHeader]
