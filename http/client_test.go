@@ -12,6 +12,7 @@ import (
 
 	"github.com/dioad/auth/http/basic"
 	"github.com/dioad/auth/http/hmac"
+	"github.com/dioad/util"
 )
 
 func useNetrc(t *testing.T, content string) {
@@ -36,7 +37,7 @@ func TestNewRequestModifier_NetrcDoesNotOverrideConfiguredAuth(t *testing.T) {
 	useNetrc(t, "machine api.example\nlogin netrc\npassword netrc-pw\n")
 
 	cfg := ClientConfig{HMACAuthConfig: hmac.ClientConfig{
-		CommonConfig: hmac.CommonConfig{SharedKey: "k"},
+		CommonConfig: hmac.CommonConfig{SharedKey: *util.NewMaskedString("k")},
 		Principal:    "svc",
 	}}
 	req := modify(t, cfg, "https://api.example/")

@@ -29,7 +29,7 @@ func NewHandler(cfg ServerConfig) *Handler {
 	if cfg.MaxFutureTimestampDiff == 0 {
 		cfg.MaxFutureTimestampDiff = 30 * time.Second
 	}
-	if len(cfg.SharedKey) == 0 {
+	if len(cfg.SharedKey.UnmaskedString()) == 0 {
 		panic("hmac: shared key must not be empty")
 	}
 	return &Handler{cfg: cfg}
@@ -130,7 +130,7 @@ func (a *Handler) AuthRequest(r *http.Request) (stdcontext.Context, error) {
 	}
 
 	// Verify HMAC signature
-	if err := verifyHMACSignature(r, principal, signature, timestampStr, signedHeaders, bodyBytes, []byte(a.cfg.SharedKey)); err != nil {
+	if err := verifyHMACSignature(r, principal, signature, timestampStr, signedHeaders, bodyBytes, []byte(a.cfg.SharedKey.UnmaskedString())); err != nil {
 		return r.Context(), err
 	}
 

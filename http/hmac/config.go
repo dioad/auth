@@ -1,12 +1,16 @@
 package hmac
 
-import "time"
+import (
+	"time"
+
+	"github.com/dioad/util"
+)
 
 // CommonConfig contains shared configuration for HMAC authentication.
 type CommonConfig struct {
 	AllowInsecureHTTP bool `desc:"allow HMAC authentication over plain HTTP, for local development only" mapstructure:"allow-insecure-http"`
 	// Inline shared key used to HMAC with value from HTTPHeader
-	SharedKey string `desc:"shared key used to compute the HMAC" mapstructure:"shared-key"`
+	SharedKey util.MaskedString `desc:"shared key used to compute the HMAC" mapstructure:"shared-key"`
 	// HTTP Headers to include in the HMAC calculation.
 	SignedHeaders []string `desc:"HTTP headers to include in the HMAC calculation" mapstructure:"signed-headers"`
 	// HTTP Header to use for the timestamp (default: X-Timestamp)

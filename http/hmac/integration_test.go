@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	authhttp "github.com/dioad/auth/authctx"
+	"github.com/dioad/util"
 )
 
 func TestClientHandlerIntegration(t *testing.T) {
@@ -21,7 +22,7 @@ func TestClientHandlerIntegration(t *testing.T) {
 	const requestBody = `{"action": "create"}`
 
 	serverHandler := NewHandler(ServerConfig{
-		SharedKey: sharedKey,
+		SharedKey: *util.NewMaskedString(sharedKey),
 	})
 
 	testServer := httptest.NewServer(
@@ -37,7 +38,7 @@ func TestClientHandlerIntegration(t *testing.T) {
 	clientAuth := ClientAuth{
 		Config: ClientConfig{
 			CommonConfig: CommonConfig{
-				SharedKey: sharedKey,
+				SharedKey: *util.NewMaskedString(sharedKey),
 			},
 			Principal: principalID,
 		},
@@ -63,7 +64,7 @@ func TestClientHandlerWithSignedHeaders(t *testing.T) {
 	const customValue = "foobar"
 
 	serverHandler := NewHandler(ServerConfig{
-		SharedKey:     sharedKey,
+		SharedKey:     *util.NewMaskedString(sharedKey),
 		SignedHeaders: []string{customHeader},
 	})
 
@@ -77,7 +78,7 @@ func TestClientHandlerWithSignedHeaders(t *testing.T) {
 	clientAuth := ClientAuth{
 		Config: ClientConfig{
 			CommonConfig: CommonConfig{
-				SharedKey:     sharedKey,
+				SharedKey:     *util.NewMaskedString(sharedKey),
 				SignedHeaders: []string{customHeader},
 			},
 			Principal: principalID,
@@ -113,7 +114,7 @@ func TestClientHandlerWithSignedHeaders(t *testing.T) {
 func TestTimestampExpiry(t *testing.T) {
 	const sharedKey = "secret"
 	serverHandler := NewHandler(ServerConfig{
-		SharedKey:        sharedKey,
+		SharedKey:        *util.NewMaskedString(sharedKey),
 		MaxTimestampDiff: 1 * time.Second,
 	})
 
@@ -122,7 +123,7 @@ func TestTimestampExpiry(t *testing.T) {
 
 	clientAuth := ClientAuth{
 		Config: ClientConfig{
-			CommonConfig: CommonConfig{SharedKey: sharedKey},
+			CommonConfig: CommonConfig{SharedKey: *util.NewMaskedString(sharedKey)},
 			Principal:    "user",
 		},
 	}
@@ -143,7 +144,7 @@ func TestTimestampExpiry(t *testing.T) {
 func TestWrongPathOrMethod(t *testing.T) {
 	const sharedKey = "secret"
 	serverHandler := NewHandler(ServerConfig{
-		SharedKey: sharedKey,
+		SharedKey: *util.NewMaskedString(sharedKey),
 	})
 
 	testServer := httptest.NewServer(serverHandler.Wrap(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {})))
@@ -151,7 +152,7 @@ func TestWrongPathOrMethod(t *testing.T) {
 
 	clientAuth := ClientAuth{
 		Config: ClientConfig{
-			CommonConfig: CommonConfig{SharedKey: sharedKey},
+			CommonConfig: CommonConfig{SharedKey: *util.NewMaskedString(sharedKey)},
 			Principal:    "user",
 		},
 	}
@@ -175,14 +176,14 @@ func TestPrincipalSpoofing(t *testing.T) {
 	const adminPrincipal = "admin"
 
 	serverHandler := NewHandler(ServerConfig{
-		SharedKey: sharedKey,
+		SharedKey: *util.NewMaskedString(sharedKey),
 	})
 
 	testServer := httptest.NewServer(serverHandler.Wrap(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {})))
 	defer testServer.Close()
 
 	clientAuth := ClientAuth{Config: ClientConfig{
-		CommonConfig: CommonConfig{SharedKey: sharedKey},
+		CommonConfig: CommonConfig{SharedKey: *util.NewMaskedString(sharedKey)},
 		Principal:    userPrincipal,
 	}}
 
@@ -216,7 +217,7 @@ func TestHMACRoundTripper(t *testing.T) {
 	const principalID = "round-tripper-user"
 
 	serverHandler := NewHandler(ServerConfig{
-		SharedKey: sharedKey,
+		SharedKey: *util.NewMaskedString(sharedKey),
 	})
 
 	testServer := httptest.NewServer(serverHandler.Wrap(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -227,7 +228,7 @@ func TestHMACRoundTripper(t *testing.T) {
 	client := &http.Client{
 		Transport: &RoundTripper{
 			Config: ClientConfig{
-				CommonConfig: CommonConfig{SharedKey: sharedKey},
+				CommonConfig: CommonConfig{SharedKey: *util.NewMaskedString(sharedKey)},
 				Principal:    principalID,
 			},
 		},
@@ -247,7 +248,7 @@ func TestHeaderWhitespaceHandling(t *testing.T) {
 	const customValue = "test-value"
 
 	serverHandler := NewHandler(ServerConfig{
-		SharedKey:     sharedKey,
+		SharedKey:     *util.NewMaskedString(sharedKey),
 		SignedHeaders: []string{customHeader},
 	})
 
@@ -262,7 +263,7 @@ func TestHeaderWhitespaceHandling(t *testing.T) {
 	clientAuth := ClientAuth{
 		Config: ClientConfig{
 			CommonConfig: CommonConfig{
-				SharedKey:     sharedKey,
+				SharedKey:     *util.NewMaskedString(sharedKey),
 				SignedHeaders: []string{customHeader},
 			},
 			Principal: principalID,
@@ -305,7 +306,7 @@ func TestQueryParametersInSignature(t *testing.T) {
 	const principalID = "user"
 
 	serverHandler := NewHandler(ServerConfig{
-		SharedKey: sharedKey,
+		SharedKey: *util.NewMaskedString(sharedKey),
 	})
 
 	testServer := httptest.NewServer(serverHandler.Wrap(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -317,7 +318,7 @@ func TestQueryParametersInSignature(t *testing.T) {
 	clientAuth := ClientAuth{
 		Config: ClientConfig{
 
-			CommonConfig: CommonConfig{SharedKey: sharedKey},
+			CommonConfig: CommonConfig{SharedKey: *util.NewMaskedString(sharedKey)},
 			Principal:    principalID,
 		},
 	}
@@ -365,7 +366,7 @@ func TestNoQueryParameters(t *testing.T) {
 	const principalID = "user"
 
 	serverHandler := NewHandler(ServerConfig{
-		SharedKey: sharedKey,
+		SharedKey: *util.NewMaskedString(sharedKey),
 	})
 
 	testServer := httptest.NewServer(serverHandler.Wrap(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -375,7 +376,7 @@ func TestNoQueryParameters(t *testing.T) {
 
 	clientAuth := ClientAuth{
 		Config: ClientConfig{
-			CommonConfig: CommonConfig{SharedKey: sharedKey},
+			CommonConfig: CommonConfig{SharedKey: *util.NewMaskedString(sharedKey)},
 			Principal:    principalID,
 		},
 	}
@@ -395,7 +396,7 @@ func BenchmarkClientAddAuth(b *testing.B) {
 	clientAuth := ClientAuth{
 		Config: ClientConfig{
 			CommonConfig: CommonConfig{
-				SharedKey:     "bench-key",
+				SharedKey:     *util.NewMaskedString("bench-key"),
 				SignedHeaders: []string{"Content-Type", "X-Custom"},
 			},
 			Principal: "bench-user",

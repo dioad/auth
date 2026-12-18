@@ -54,7 +54,7 @@ func (a ClientAuth) AddAuth(req *http.Request) error {
 
 	// Generate canonical data and token
 	data := CanonicalData(req, principal, timestamp, a.Config.SignedHeaders, bodyBytes)
-	token, err := Key([]byte(a.Config.SharedKey), []byte(data))
+	token, err := Key([]byte(a.Config.SharedKey.UnmaskedString()), []byte(data))
 	if err != nil {
 		return err
 	}

@@ -17,6 +17,7 @@ import (
 	oidcmw "github.com/dioad/auth/http/middleware/oidc"
 	"github.com/dioad/auth/jwt"
 	"github.com/dioad/auth/oidc"
+	"github.com/dioad/util"
 )
 
 func writeHTPasswd(t *testing.T, user, password string) string {
@@ -37,7 +38,7 @@ func TestNewHandler_ResolvesTheConfiguredHandler(t *testing.T) {
 	htpasswd := writeHTPasswd(t, "alice", "pw")
 	basicCfg := basic.ServerConfig{HTPasswdFile: htpasswd}
 	githubCfg := github.ServerConfig{ClientID: "id"}
-	hmacCfg := hmac.ServerConfig{SharedKey: "k"}
+	hmacCfg := hmac.ServerConfig{SharedKey: *util.NewMaskedString("k")}
 	jwtCfg := jwt.ValidatorConfig{Issuer: "https://issuer.example", Audiences: []string{"aud"}}
 	oidcCfg := OIDCServerConfig{
 		URL: "https://issuer.example", ClientID: "client",
@@ -143,7 +144,7 @@ func TestMultiAuthnHandlerFunc(t *testing.T) {
 	cfg := &ServerConfig{
 		Providers:       []string{"unknown", "hmac", "basic"},
 		BasicAuthConfig: basic.ServerConfig{HTPasswdFile: writeHTPasswd(t, "alice", "pw")},
-		HMACAuthConfig:  hmac.ServerConfig{CommonConfig: hmac.CommonConfig{SharedKey: "k"}},
+		HMACAuthConfig:  hmac.ServerConfig{CommonConfig: hmac.CommonConfig{SharedKey: *util.NewMaskedString("k")}},
 	}
 	handler := MultiAuthnHandlerFunc(cfg, noContent)
 

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/dioad/util"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -25,7 +26,7 @@ func FuzzCanonicalData(f *testing.F) {
 
 func FuzzAuthRequest(f *testing.F) {
 	cfg := ServerConfig{
-		SharedKey: "test-secret",
+		SharedKey: *util.NewMaskedString("test-secret"),
 	}
 	handler := NewHandler(cfg)
 

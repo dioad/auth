@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dioad/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -115,7 +116,7 @@ func TestTimestampValidation_FutureTimestamps(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Create handler with custom config
 			handler := NewHandler(ServerConfig{
-				SharedKey:              sharedKey,
+				SharedKey:              *util.NewMaskedString(sharedKey),
 				MaxTimestampDiff:       tt.maxTimestampDiff,
 				MaxFutureTimestampDiff: tt.maxFutureTimestampDiff,
 			})
@@ -131,7 +132,7 @@ func TestTimestampValidation_FutureTimestamps(t *testing.T) {
 			clientAuth := ClientAuth{
 				Config: ClientConfig{
 					CommonConfig: CommonConfig{
-						SharedKey: sharedKey,
+						SharedKey: *util.NewMaskedString(sharedKey),
 					},
 					Principal: principal,
 				},
@@ -169,7 +170,7 @@ func TestTimestampValidation_DefaultConfig(t *testing.T) {
 	const sharedKey = "test-key"
 
 	handler := NewHandler(ServerConfig{
-		SharedKey: sharedKey,
+		SharedKey: *util.NewMaskedString(sharedKey),
 	})
 
 	// Verify defaults were set
@@ -184,7 +185,7 @@ func TestTimestampValidation_PreSignedReplayAttackPrevention(t *testing.T) {
 	const principal = "attacker"
 
 	handler := NewHandler(ServerConfig{
-		SharedKey:              sharedKey,
+		SharedKey:              *util.NewMaskedString(sharedKey),
 		MaxTimestampDiff:       5 * time.Minute,
 		MaxFutureTimestampDiff: 30 * time.Second,
 	})
@@ -198,7 +199,7 @@ func TestTimestampValidation_PreSignedReplayAttackPrevention(t *testing.T) {
 
 	clientAuth := ClientAuth{
 		Config: ClientConfig{
-			CommonConfig: CommonConfig{SharedKey: sharedKey},
+			CommonConfig: CommonConfig{SharedKey: *util.NewMaskedString(sharedKey)},
 			Principal:    principal,
 		},
 	}
@@ -238,7 +239,7 @@ func createAuthenticatedRequest(t *testing.T, bodySize int) *http.Request {
 
 	clientAuth := ClientAuth{
 		Config: ClientConfig{
-			CommonConfig: CommonConfig{SharedKey: sharedKey},
+			CommonConfig: CommonConfig{SharedKey: *util.NewMaskedString(sharedKey)},
 			Principal:    principal,
 		},
 	}
@@ -254,7 +255,7 @@ func TestMaxRequestSize_UnderLimit(t *testing.T) {
 	const maxSize = 1024 // 1KB limit
 
 	handler := NewHandler(ServerConfig{
-		SharedKey:      sharedKey,
+		SharedKey:      *util.NewMaskedString(sharedKey),
 		MaxRequestSize: maxSize,
 	})
 
@@ -273,7 +274,7 @@ func TestMaxRequestSize_ExceedsLimit(t *testing.T) {
 	const maxSize = 1024 // 1KB limit
 
 	handler := NewHandler(ServerConfig{
-		SharedKey:      sharedKey,
+		SharedKey:      *util.NewMaskedString(sharedKey),
 		MaxRequestSize: maxSize,
 	})
 
@@ -292,7 +293,7 @@ func TestMaxRequestSize_DefaultLimit(t *testing.T) {
 	const sharedKey = "test-key"
 
 	handler := NewHandler(ServerConfig{
-		SharedKey: sharedKey,
+		SharedKey: *util.NewMaskedString(sharedKey),
 		// MaxRequestSize not set - should use default
 	})
 
@@ -315,7 +316,7 @@ func TestMaxRequestSize_AtExactLimit(t *testing.T) {
 	const maxSize = 1024 // 1KB limit
 
 	handler := NewHandler(ServerConfig{
-		SharedKey:      sharedKey,
+		SharedKey:      *util.NewMaskedString(sharedKey),
 		MaxRequestSize: maxSize,
 	})
 
@@ -334,7 +335,7 @@ func TestMaxRequestSize_OneBytePastLimit(t *testing.T) {
 	const maxSize = 1024 // 1KB limit
 
 	handler := NewHandler(ServerConfig{
-		SharedKey:      sharedKey,
+		SharedKey:      *util.NewMaskedString(sharedKey),
 		MaxRequestSize: maxSize,
 	})
 

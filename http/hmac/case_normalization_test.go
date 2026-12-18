@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/dioad/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -81,7 +82,7 @@ func TestHeaderCaseNormalization(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Create server with specified header names
 			serverHandler := NewHandler(ServerConfig{
-				SharedKey:     sharedKey,
+				SharedKey:     *util.NewMaskedString(sharedKey),
 				SignedHeaders: tc.serverHeaders,
 			})
 
@@ -96,7 +97,7 @@ func TestHeaderCaseNormalization(t *testing.T) {
 			clientAuth := ClientAuth{
 				Config: ClientConfig{
 					CommonConfig: CommonConfig{
-						SharedKey:     sharedKey,
+						SharedKey:     *util.NewMaskedString(sharedKey),
 						SignedHeaders: tc.clientHeaders,
 					},
 					Principal: principalID,
