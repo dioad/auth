@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/dioad/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -146,7 +147,7 @@ func TestClientAuthWithConfiguredCredentials(t *testing.T) {
 	auth := &ClientAuth{
 		Config: ClientConfig{
 			User:     "configuser",
-			Password: "configpass",
+			Password: *util.NewMaskedString("configpass"),
 		},
 	}
 

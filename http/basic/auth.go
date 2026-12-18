@@ -96,7 +96,7 @@ func (a *ClientAuth) HTTPClient() *http.Client {
 
 func (a *ClientAuth) credentials(host string) (user, password string, ok bool, err error) {
 	if a.Config.User != "" {
-		return a.Config.User, a.Config.Password, true, nil
+		return a.Config.User, a.Config.Password.UnmaskedString(), true, nil
 	}
 	a.netrcOnce.Do(func() { a.netrc = NewNetrcProvider(a.Config.NetRCFile) })
 	return a.netrc.Lookup(host)

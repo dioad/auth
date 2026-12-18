@@ -63,7 +63,7 @@ func TestNewRequestModifier_FallsBackToNetrcPerHost(t *testing.T) {
 func TestNewRequestModifier_UsesConfiguredBasicCredentials(t *testing.T) {
 	useNetrc(t, "machine api.example\nlogin netrc\npassword netrc-pw\n")
 
-	req := modify(t, ClientConfig{BasicAuthConfig: basic.ClientConfig{User: "u", Password: "p"}}, "https://api.example/")
+	req := modify(t, ClientConfig{BasicAuthConfig: basic.ClientConfig{User: "u", Password: *util.NewMaskedString("p")}}, "https://api.example/")
 	user, password, ok := req.BasicAuth()
 	require.True(t, ok)
 	assert.Equal(t, "u", user)

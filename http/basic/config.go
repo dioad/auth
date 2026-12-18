@@ -1,5 +1,7 @@
 package basic
 
+import "github.com/dioad/util"
+
 // ClientConfig configures HTTP Basic credentials for an outgoing client,
 // either directly (User/Password) or via a netrc file.
 type ClientConfig struct {
@@ -8,9 +10,9 @@ type ClientConfig struct {
 	// machine connect.lab.dioad.net
 	// login blah
 	// password blah
-	NetRCFile string `desc:"path to a netrc file holding the credentials" mapstructure:"netrc-file"`
-	User      string `desc:"user name"                                    mapstructure:"user"`
-	Password  string `desc:"password"                                     mapstructure:"password"`
+	NetRCFile string            `desc:"path to a netrc file holding the credentials" mapstructure:"netrc-file"`
+	User      string            `desc:"user name"                                    mapstructure:"user"`
+	Password  util.MaskedString `desc:"password"                                     mapstructure:"password"`
 }
 
 // ServerConfig configures HTTP Basic authentication for a server.

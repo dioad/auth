@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/dioad/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -109,7 +110,7 @@ func TestClientAuth_HTTPClient_SendsConfiguredCredentials(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	auth := &ClientAuth{Config: ClientConfig{User: "u", Password: "p"}}
+	auth := &ClientAuth{Config: ClientConfig{User: "u", Password: *util.NewMaskedString("p")}}
 	resp, err := auth.HTTPClient().Get(server.URL)
 	require.NoError(t, err)
 	require.NoError(t, resp.Body.Close())
@@ -126,7 +127,7 @@ func TestClientAuth_Transport_DoesNotModifyCallerRequest(t *testing.T) {
 		sent = r
 		return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody, Request: r}, nil
 	})
-	auth := &ClientAuth{Config: ClientConfig{User: "u", Password: "p"}}
+	auth := &ClientAuth{Config: ClientConfig{User: "u", Password: *util.NewMaskedString("p")}}
 
 	req, err := http.NewRequest(http.MethodGet, "https://a.example/", nil)
 	require.NoError(t, err)
