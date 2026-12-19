@@ -14,6 +14,23 @@ import (
 type principalContextKey struct{}
 type registeredClaimsContextKey struct{}
 type customClaimsContextKey struct{}
+type accessTokenContextKey struct{}
+
+// ContextWithAccessToken stores a raw access token on the context. It is the
+// one way this module passes an access token between middleware and handlers:
+// a token must never be copied into a request header, where header dumps and
+// access logs would expose it.
+func ContextWithAccessToken(ctx context.Context, token string) context.Context {
+	return context.WithValue(ctx, accessTokenContextKey{}, token)
+}
+
+// AccessTokenFromContext returns the access token stored by
+// ContextWithAccessToken. The boolean is false when none is stored or the
+// stored token is empty.
+func AccessTokenFromContext(ctx context.Context) (string, bool) {
+	token, ok := ctx.Value(accessTokenContextKey{}).(string)
+	return token, ok && token != ""
+}
 
 // ContextWithAuthenticatedPrincipal stores the authenticated principal on the context.
 func ContextWithAuthenticatedPrincipal(ctx context.Context, principal string) context.Context {

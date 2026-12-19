@@ -10,6 +10,7 @@ import (
 
 	"github.com/dioad/util"
 
+	"github.com/dioad/auth/authctx"
 	"github.com/dioad/auth/http/browsersession"
 	oidcmw "github.com/dioad/auth/http/middleware/oidc"
 	"github.com/dioad/auth/testutil"
@@ -27,10 +28,13 @@ func ExampleNewApp() {
 	}
 	defer idp.Close()
 
-	// The API behind the session sees an ordinary bearer token. A real API
-	// validates it, for example with server.OAuth2ValidatorHandler.
+	// The API behind the session finds the access token in the request
+	// context, never in a header. A real API validates it with a jwt.Handler
+	// that uses jwt.ContextTokenExtractor.
 	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = fmt.Fprintln(w, "bearer token present:", strings.HasPrefix(r.Header.Get("Authorization"), "Bearer "))
+		_, tokenInContext := authctx.AccessTokenFromContext(r.Context())
+		headerEmpty := r.Header.Get("Authorization") == ""
+		_, _ = fmt.Fprintln(w, "token in context:", tokenInContext, "header empty:", headerEmpty)
 	})
 	staticFS := fstest.MapFS{"index.html": {Data: []byte("<html>console</html>")}}
 
@@ -89,7 +93,7 @@ func ExampleNewApp() {
 		}
 	}
 
-	// With the session the page is served and the API sees a bearer token.
+	// With the session the page is served and the API sees the token in its context.
 	fmt.Println("page:", do(http.MethodGet, "/", session).Body.String())
 	fmt.Print("api: ", do(http.MethodGet, "/api/me", session).Body.String())
 
@@ -98,5 +102,5 @@ func ExampleNewApp() {
 	// api: 401
 	// callback: 302 /
 	// page: <html>console</html>
-	// api: bearer token present: true
+	// api: token in context: true header empty: true
 }

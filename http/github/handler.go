@@ -63,6 +63,7 @@ func (h *Handler) AuthRequest(r *http.Request) (stdctx.Context, error) {
 	}
 
 	ctx := authhttp.ContextWithAuthenticatedPrincipal(r.Context(), user.Login)
+	ctx = authhttp.ContextWithAccessToken(ctx, authToken)
 
 	ctx = authhttp.NewContextWithGitHubUserInfo(ctx, user)
 

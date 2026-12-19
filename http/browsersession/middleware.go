@@ -10,15 +10,19 @@ import (
 	"golang.org/x/oauth2"
 
 	"github.com/dioad/net/http/json"
+
+	"github.com/dioad/auth/authctx"
 )
 
 // RefreshFunc exchanges a refresh token for a new token. oidc.Client's
 // RefreshToken method is one, once its options are bound.
 type RefreshFunc func(ctx context.Context, refreshToken string) (*oauth2.Token, error)
 
-// CookieAuthMiddleware promotes the session cookie to an Authorization:
-// Bearer header, so that JWT validation further down the chain sees the
-// session's access token. A request without a readable session is rejected
+// CookieAuthMiddleware puts the session's access token in the request context
+// (see authctx.ContextWithAccessToken), so that JWT validation further down
+// the chain can read it with jwt.ContextTokenExtractor. The token is never
+// copied into a request header, where header dumps and access logs would
+// expose it. A request without a readable session is rejected
 // with 401.
 //
 // A request that already carries an Authorization header is rejected with
@@ -43,16 +47,15 @@ func CookieAuthMiddleware(cookies *CookieSet) func(http.Handler) http.Handler {
 				return c.Str("auth_source", "oidc_session")
 			})
 
-			r.Header.Set("Authorization", "Bearer "+session.AccessToken)
-			next.ServeHTTP(w, r)
+			next.ServeHTTP(w, r.WithContext(authctx.ContextWithAccessToken(r.Context(), session.AccessToken)))
 		})
 	}
 }
 
 // RefreshMiddleware refreshes a session that expires within window. The new
-// tokens are written back to the session cookies, and the Authorization
-// header of the current request is updated so JWT validation sees the new
-// access token. It runs after CookieAuthMiddleware.
+// tokens are written back to the session cookies, and the access token in the
+// context of the current request is replaced so JWT validation sees the new
+// one. It runs after CookieAuthMiddleware.
 //
 // A session without a refresh token or a known expiry is passed through
 // unchanged. When the refresh itself fails the session is cleared and the
@@ -78,8 +81,7 @@ func RefreshMiddleware(cookies *CookieSet, window time.Duration, refresh Refresh
 				return
 			}
 
-			r.Header.Set("Authorization", "Bearer "+session.AccessToken)
-			next.ServeHTTP(w, r)
+			next.ServeHTTP(w, r.WithContext(authctx.ContextWithAccessToken(r.Context(), session.AccessToken)))
 		})
 	}
 }

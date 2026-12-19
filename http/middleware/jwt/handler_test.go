@@ -237,3 +237,50 @@ func TestHandler_Wrap_OpaqueTokenStillAuthenticates(t *testing.T) {
 	require.Equal(t, http.StatusOK, rr.Code)
 	assert.False(t, hasCustomClaims)
 }
+
+func TestHandler_ContextTokenExtractor(t *testing.T) {
+	validator := &stubTokenValidator{
+		claims: &jwtvalidator.ValidatedClaims{
+			RegisteredClaims: jwtvalidator.RegisteredClaims{Subject: "alice"},
+		},
+	}
+	token := makeSignedToken(t, gojwt.MapClaims{"sub": "alice"})
+
+	tests := []struct {
+		name          string
+		ctxToken      string
+		header        string
+		wantStatus    int
+		wantPrincipal string
+	}{
+		{name: "context token authenticates", ctxToken: token, wantStatus: http.StatusOK, wantPrincipal: "alice"},
+		{name: "header is ignored", header: "Bearer " + token, wantStatus: http.StatusUnauthorized},
+		{name: "no token is rejected", wantStatus: http.StatusUnauthorized},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := NewHandler(validator, "").
+				WithTokenExtractor(ContextTokenExtractor).
+				WithRequireToken(true)
+
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			if tt.ctxToken != "" {
+				req = req.WithContext(authcontext.ContextWithAccessToken(req.Context(), tt.ctxToken))
+			}
+			if tt.header != "" {
+				req.Header.Set("Authorization", tt.header)
+			}
+			rr := httptest.NewRecorder()
+
+			var principal string
+			h.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				principal, _ = authcontext.AuthenticatedPrincipalFromContext(r.Context())
+				w.WriteHeader(http.StatusOK)
+			})).ServeHTTP(rr, req)
+
+			require.Equal(t, tt.wantStatus, rr.Code)
+			assert.Equal(t, tt.wantPrincipal, principal)
+		})
+	}
+}

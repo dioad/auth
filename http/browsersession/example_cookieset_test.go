@@ -69,3 +69,15 @@ func ExampleCookieSet() {
 	// clear: bff_refresh max-age: -1
 	// clear: bff_expiry max-age: -1
 }
+
+func newExampleCookieSet() *browsersession.CookieSet {
+	cookies, err := browsersession.NewCookieSet(strings.Repeat("0f", 32),
+		oidcmw.CookieConfig{Name: "bff_session", Path: "/", Secure: true},
+		oidcmw.CookieConfig{Name: "bff_refresh", Path: "/", Secure: true},
+		oidcmw.CookieConfig{Name: "bff_expiry", Path: "/", Secure: true},
+	)
+	if err != nil {
+		panic(err)
+	}
+	return cookies
+}
