@@ -74,3 +74,15 @@ func TestGitHubUserInfoFromContext_RoundTrip(t *testing.T) {
 	require.NotNil(t, got)
 	assert.Equal(t, want, got)
 }
+
+func TestAccessTokenContext(t *testing.T) {
+	_, ok := AccessTokenFromContext(context.Background())
+	assert.False(t, ok, "an empty context has no token")
+
+	_, ok = AccessTokenFromContext(ContextWithAccessToken(context.Background(), ""))
+	assert.False(t, ok, "an empty token is treated as absent")
+
+	token, ok := AccessTokenFromContext(ContextWithAccessToken(context.Background(), "abc"))
+	assert.True(t, ok)
+	assert.Equal(t, "abc", token)
+}

@@ -249,7 +249,7 @@ func (h *Handler) Wrap(next http.Handler) http.Handler {
 		zerolog.Ctx(r.Context()).UpdateContext(func(c zerolog.Context) zerolog.Context {
 			return c.Str("auth_source", "oidc_session")
 		})
-		ctx := ContextWithAccessToken(r.Context(), token.AccessToken)
+		ctx := authctx.ContextWithAccessToken(r.Context(), token.AccessToken)
 		ctx = h.populatePrincipal(ctx, r)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
