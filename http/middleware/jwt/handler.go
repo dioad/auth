@@ -21,6 +21,16 @@ type Handler struct {
 	opts         []jwtmiddleware.Option
 	cookieName   string
 	requireToken bool
+	extractor    jwtmiddleware.TokenExtractor
+}
+
+// ContextTokenExtractor reads the access token that browsersession's
+// CookieAuthMiddleware and RefreshMiddleware store in the request context
+// (see authctx.ContextWithAccessToken). It ignores request headers and
+// cookies, so a caller cannot choose which credential is validated.
+func ContextTokenExtractor(r *http.Request) (jwtmiddleware.ExtractedToken, error) {
+	token, _ := authhttp.AccessTokenFromContext(r.Context())
+	return jwtmiddleware.ExtractedToken{Token: token}, nil
 }
 
 // NewHandler creates a JWT authentication handler. The bearer token is read
@@ -50,6 +60,14 @@ func (h *Handler) WithRequireToken(v bool) *Handler {
 	return h
 }
 
+// WithTokenExtractor replaces how Wrap finds the token, overriding the header
+// and cookie sources. Use ContextTokenExtractor for a route protected by
+// browsersession middleware.
+func (h *Handler) WithTokenExtractor(e jwtmiddleware.TokenExtractor) *Handler {
+	h.extractor = e
+	return h
+}
+
 // Wrap wraps next with bearer JWT authentication middleware.
 func (h *Handler) Wrap(next http.Handler) http.Handler {
 	errorHandler := func(w http.ResponseWriter, r *http.Request, err error) {
@@ -63,6 +81,9 @@ func (h *Handler) Wrap(next http.Handler) http.Handler {
 			jwtmiddleware.AuthHeaderTokenExtractor,
 			jwtmiddleware.CookieTokenExtractor(h.cookieName),
 		)
+	}
+	if h.extractor != nil {
+		extractor = h.extractor
 	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

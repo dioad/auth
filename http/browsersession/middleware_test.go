@@ -13,21 +13,24 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
 
+	"github.com/dioad/auth/authctx"
 	"github.com/dioad/auth/http/browsersession"
 )
 
 const refreshWindow = 5 * time.Minute
 
-// authHeaderRecorder is a next handler that records the Authorization header
+// sessionRecorder is a next handler that records the Authorization header
 // it was served with.
-type authHeaderRecorder struct {
+type sessionRecorder struct {
 	called bool
 	header string
+	token  string
 }
 
-func (h *authHeaderRecorder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (h *sessionRecorder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.called = true
 	h.header = r.Header.Get("Authorization")
+	h.token, _ = authctx.AccessTokenFromContext(r.Context())
 	w.WriteHeader(http.StatusOK)
 }
 
@@ -48,16 +51,16 @@ func TestCookieAuthMiddleware(t *testing.T) {
 		name       string
 		request    func(t *testing.T) *http.Request
 		wantStatus int
-		wantHeader string
+		wantToken  string
 	}{
 		{
-			name: "session cookie is promoted to a bearer token",
+			name: "session cookie access token is put in the context",
 			request: func(t *testing.T) *http.Request {
 				t.Helper()
 				return requestWithSession(t, cookies, http.MethodGet, "/", session)
 			},
 			wantStatus: http.StatusOK,
-			wantHeader: "Bearer access",
+			wantToken:  "access",
 		},
 		{
 			name: "no session",
@@ -94,12 +97,13 @@ func TestCookieAuthMiddleware(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			next := &authHeaderRecorder{}
+			next := &sessionRecorder{}
 			rr := serve(browsersession.CookieAuthMiddleware(cookies)(next), tt.request(t))
 
 			assert.Equal(t, tt.wantStatus, rr.Code)
 			assert.Equal(t, tt.wantStatus == http.StatusOK, next.called)
-			assert.Equal(t, tt.wantHeader, next.header)
+			assert.Equal(t, tt.wantToken, next.token)
+			assert.Empty(t, next.header, "the access token must not be copied into a header")
 		})
 	}
 }
@@ -118,7 +122,7 @@ func TestRefreshMiddleware(t *testing.T) {
 		refreshErr     error
 		wantRefreshed  bool
 		wantStatus     int
-		wantHeader     string
+		wantToken      string
 		wantNewSession string
 		wantCleared    bool
 	}{
@@ -128,7 +132,7 @@ func TestRefreshMiddleware(t *testing.T) {
 			token:          fresh,
 			wantRefreshed:  true,
 			wantStatus:     http.StatusOK,
-			wantHeader:     "Bearer access-2",
+			wantToken:      "access-2",
 			wantNewSession: "access-2",
 		},
 		{
@@ -152,19 +156,19 @@ func TestRefreshMiddleware(t *testing.T) {
 			name:       "not due",
 			session:    browsersession.Session{AccessToken: "access-1", RefreshToken: "refresh-1", Expiry: inOneHour()},
 			wantStatus: http.StatusOK,
-			wantHeader: "Bearer access-1",
+			wantToken:  "access-1",
 		},
 		{
 			name:       "no refresh token",
 			session:    browsersession.Session{AccessToken: "access-1", Expiry: time.Now().Add(time.Minute)},
 			wantStatus: http.StatusOK,
-			wantHeader: "Bearer access-1",
+			wantToken:  "access-1",
 		},
 		{
 			name:       "unknown expiry",
 			session:    browsersession.Session{AccessToken: "access-1", RefreshToken: "refresh-1"},
 			wantStatus: http.StatusOK,
-			wantHeader: "Bearer access-1",
+			wantToken:  "access-1",
 		},
 	}
 
@@ -173,14 +177,15 @@ func TestRefreshMiddleware(t *testing.T) {
 			t.Parallel()
 
 			var calls []string
-			next := &authHeaderRecorder{}
+			next := &sessionRecorder{}
 			mw := browsersession.RefreshMiddleware(cookies, refreshWindow, refreshTo(tt.token, tt.refreshErr, &calls))
 
 			rr := serve(mw(next), requestWithSession(t, cookies, http.MethodGet, "/", tt.session))
 
 			assert.Equal(t, tt.wantStatus, rr.Code)
 			assert.Equal(t, tt.wantStatus == http.StatusOK, next.called)
-			assert.Equal(t, tt.wantHeader, next.header)
+			assert.Equal(t, tt.wantToken, next.token)
+			assert.Empty(t, next.header, "the access token must not be copied into a header")
 			if tt.wantRefreshed {
 				assert.Equal(t, []string{tt.session.RefreshToken}, calls)
 			} else {
@@ -203,7 +208,7 @@ func TestRefreshMiddleware_NoSession(t *testing.T) {
 	t.Parallel()
 
 	cookies := newTestCookieSet(t)
-	next := &authHeaderRecorder{}
+	next := &sessionRecorder{}
 	mw := browsersession.RefreshMiddleware(cookies, refreshWindow, nil)
 
 	rr := serve(mw(next), httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil))
@@ -270,7 +275,7 @@ func TestSessionGuard(t *testing.T) {
 			t.Parallel()
 
 			var calls []string
-			next := &authHeaderRecorder{}
+			next := &sessionRecorder{}
 			guard := browsersession.SessionGuard(cookies, "/app/auth/login", refreshWindow, refreshTo(fresh, tt.refreshErr, &calls))
 
 			rr := serve(guard(next), tt.request(t))
