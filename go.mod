@@ -4,7 +4,7 @@ go 1.27.0
 
 require (
 	github.com/auth0/go-jwt-middleware/v3 v3.4.1
-	github.com/aws/aws-sdk-go-v2 v1.51.1
+	github.com/aws/aws-sdk-go-v2 v1.51.2
 	github.com/aws/aws-sdk-go-v2/config v1.34.2
 	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.16
 	github.com/aws/aws-sdk-go-v2/service/sts v1.57.2
@@ -47,7 +47,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/signin v1.16.2 // indirect
 	github.com/aws/aws-sdk-go-v2/service/sso v1.41.2 // indirect
 	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.46.2 // indirect
-	github.com/aws/smithy-go v1.31.2 // indirect
+	github.com/aws/smithy-go v1.32.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/bmatcuk/doublestar/v4 v4.10.7 // indirect
 	github.com/casbin/govaluate v1.11.0 // indirect
