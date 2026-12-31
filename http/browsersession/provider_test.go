@@ -37,12 +37,14 @@ func newFakeProvider(t *testing.T) *fakeProvider {
 
 	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]string{
+		if err := json.NewEncoder(w).Encode(map[string]string{
 			"issuer":                 p.Server.URL,
 			"authorization_endpoint": p.Server.URL + "/authorize",
 			"token_endpoint":         p.Server.URL + "/token",
 			"end_session_endpoint":   p.Server.URL + "/logout",
-		})
+		}); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
 	})
 	mux.HandleFunc("POST /token", p.token)
 	mux.HandleFunc("POST /logout", func(w http.ResponseWriter, r *http.Request) {

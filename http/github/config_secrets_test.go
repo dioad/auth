@@ -20,7 +20,7 @@ func TestServerConfig_ClientSecretIsMasked(t *testing.T) {
 	require.NoError(t, configcheck.Decode(map[string]any{"client-secret": secret}, &cfg))
 	require.Equal(t, secret, cfg.ClientSecret.UnmaskedString())
 
-	data, err := json.Marshal(cfg)
+	data, err := json.Marshal(cfg) //nolint:musttag // config is mapstructure-tagged by design; this checks an untagged JSON dump still masks the secret
 	require.NoError(t, err)
 	assert.NotContains(t, string(data), secret)
 
@@ -38,7 +38,7 @@ func TestClientConfig_AccessTokenIsMasked(t *testing.T) {
 	require.NoError(t, configcheck.Decode(map[string]any{"access-token": secret}, &cfg))
 	require.Equal(t, secret, cfg.AccessToken.UnmaskedString())
 
-	data, err := json.Marshal(cfg)
+	data, err := json.Marshal(cfg) //nolint:musttag // config is mapstructure-tagged by design; this checks an untagged JSON dump still masks the secret
 	require.NoError(t, err)
 	assert.NotContains(t, string(data), secret)
 

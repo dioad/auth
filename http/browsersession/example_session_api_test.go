@@ -2,6 +2,7 @@ package browsersession_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -20,7 +21,7 @@ type exampleValidator struct{}
 
 func (exampleValidator) ValidateToken(_ context.Context, token string) (any, error) {
 	if token != "session-access-token" {
-		return nil, fmt.Errorf("unexpected token")
+		return nil, errors.New("unexpected token")
 	}
 	return &jwtvalidator.ValidatedClaims{RegisteredClaims: jwtvalidator.RegisteredClaims{Subject: "alice"}}, nil
 }
@@ -35,12 +36,14 @@ func (exampleValidator) String() string { return "exampleValidator" }
 func Example_sessionProtectedAPI() {
 	cookies := newExampleCookieSet()
 	refresh := func(_ context.Context, _ string) (*oauth2.Token, error) {
-		return nil, fmt.Errorf("not due, never called")
+		return nil, errors.New("not due, never called")
 	}
 
 	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		principal, _ := authctx.AuthenticatedPrincipalFromContext(r.Context())
-		fmt.Fprintln(w, "principal:", principal, "authorization header:", r.Header.Get("Authorization") != "")
+		if _, err := fmt.Fprintln(w, "principal:", principal, "authorization header:", r.Header.Get("Authorization") != ""); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
 	})
 
 	validate := jwtmw.NewHandler(exampleValidator{}, "").
