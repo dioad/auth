@@ -48,7 +48,9 @@ func TestTokenUsesEnvGetterAndHTTPClient(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "Bearer request-token", r.Header.Get("Authorization"))
 		assert.Equal(t, "audience", r.URL.Query().Get("audience"))
-		_ = json.NewEncoder(w).Encode(map[string]any{"value": tokenString})
+		if err := json.NewEncoder(w).Encode(map[string]any{"value": tokenString}); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
 	}))
 	defer server.Close()
 

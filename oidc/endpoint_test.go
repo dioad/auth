@@ -33,3 +33,39 @@ func TestOIDCEndpoint_Discovery(t *testing.T) {
 	assert.Equal(t, "http://example.com", config.Issuer)
 	assert.Equal(t, "http://example.com/auth", config.AuthorizationEndpoint)
 }
+
+func TestNewKeycloakRealmEndpoint_RealmPath(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		realm string
+		want  string
+	}{
+		{name: "plain realm", realm: "dioad", want: "https://kc.example.com/base/realms/dioad"},
+		{name: "slash is escaped, not a path separator", realm: "a/b", want: "https://kc.example.com/base/realms/a%2Fb"},
+		{name: "space is escaped", realm: "my realm", want: "https://kc.example.com/base/realms/my%20realm"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			endpoint, err := NewKeycloakRealmEndpoint("https://kc.example.com/base", tt.realm)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, endpoint.URL().String())
+		})
+	}
+}
+
+func TestNewKeycloakRealmEndpoint_RejectsRealmOutsideRealmsPath(t *testing.T) {
+	t.Parallel()
+
+	for _, realm := range []string{"", ".", ".."} {
+		t.Run(realm, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := NewKeycloakRealmEndpoint("https://kc.example.com/base", realm)
+			require.ErrorContains(t, err, "invalid keycloak realm")
+		})
+	}
+}

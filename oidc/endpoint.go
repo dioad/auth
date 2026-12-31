@@ -257,8 +257,14 @@ func NewKeycloakEndpoint(baseURLStr string) (*KeycloakEndpoint, error) {
 }
 
 // RealmEndpoint returns the Endpoint for the given realm on this Keycloak server.
+// The realm is a single path segment: it is escaped, and an empty, "." or ".."
+// realm is rejected so it cannot move the URL outside /realms/.
 func (e *KeycloakEndpoint) RealmEndpoint(realm string, opts ...EndpointOption) (Endpoint, error) {
-	return NewEndpoint(e.url.JoinPath("realms", realm).String(), opts...)
+	switch realm {
+	case "", ".", "..":
+		return nil, fmt.Errorf("invalid keycloak realm %q", realm)
+	}
+	return NewEndpoint(e.url.JoinPath("realms", url.PathEscape(realm)).String(), opts...)
 }
 
 // NewKeycloakRealmEndpoint creates the Endpoint for realm on the Keycloak

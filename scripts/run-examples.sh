@@ -41,7 +41,7 @@ start_example() {
 
   local attempt status
   for ((attempt = 0; attempt < readiness_attempts; attempt++)); do
-    status="$(http_status "http://127.0.0.1:${port}/")"
+    status="$(set -e; http_status "http://127.0.0.1:${port}/")"
     if [[ "${status}" != "000" ]]; then
       return 0
     fi
@@ -79,7 +79,7 @@ http_status() {
 expect_status() {
   local want="$1" url="$2" got
   shift 2
-  got="$(http_status "${url}" "$@")"
+  got="$(set -e; http_status "${url}" "$@")"
   [[ "${got}" == "${want}" ]] || fail "GET ${url}: want status ${want}, got ${got}"
   echo "ok: GET ${url} -> ${got}"
 }
@@ -94,8 +94,8 @@ run_api_auth() {
   start_example api-auth "${port}" HMAC_SECRET=example-secret
   local pid="${example_pid}"
 
-  admin="$(smoke_token --group api-admins)"
-  user="$(smoke_token)"
+  admin="$(set -e; smoke_token --group api-admins)"
+  user="$(set -e; smoke_token)"
 
   expect_status 200 "${base}/admin" --header "Authorization: Bearer ${admin}"
   expect_status 403 "${base}/admin" --header "Authorization: Bearer ${user}"

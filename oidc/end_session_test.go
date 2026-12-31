@@ -30,7 +30,9 @@ func newEndSessionProvider(t *testing.T, status int, withEndpoint bool) (*httpte
 			config["end_session_endpoint"] = srv.URL + "/logout"
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(config)
+		if err := json.NewEncoder(w).Encode(config); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
 	})
 	mux.HandleFunc("POST /logout", func(w http.ResponseWriter, r *http.Request) {
 		_ = r.ParseForm()

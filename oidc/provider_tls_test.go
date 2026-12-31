@@ -53,33 +53,39 @@ func newFakeProvider(t *testing.T) *fakeProvider {
 	t.Cleanup(p.server.Close)
 
 	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		if err := json.NewEncoder(w).Encode(map[string]any{
 			"issuer":                        p.server.URL,
 			"authorization_endpoint":        p.server.URL + "/authorize",
 			"token_endpoint":                p.server.URL + "/token",
 			"jwks_uri":                      p.server.URL + "/jwks",
 			"device_authorization_endpoint": p.server.URL + "/device",
-		})
+		}); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
 	})
 	mux.HandleFunc("/jwks", func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{"keys": []map[string]any{{
+		if err := json.NewEncoder(w).Encode(map[string]any{"keys": []map[string]any{{
 			"kty": "RSA",
 			"kid": testKeyID,
 			"use": "sig",
 			"alg": "RS256",
 			"n":   base64.RawURLEncoding.EncodeToString(key.N.Bytes()),
 			"e":   base64.RawURLEncoding.EncodeToString(big.NewInt(int64(key.E)).Bytes()),
-		}}})
+		}}}); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
 	})
 	mux.HandleFunc("/device", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		if err := json.NewEncoder(w).Encode(map[string]any{
 			"device_code":      "device-code",
 			"user_code":        "USER-CODE",
 			"verification_uri": p.server.URL + "/verify",
 			"expires_in":       300,
 			"interval":         1,
-		})
+		}); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
 	})
 	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
 		if err := r.ParseForm(); err != nil {
@@ -91,12 +97,14 @@ func newFakeProvider(t *testing.T) *fakeProvider {
 		idToken := p.idToken
 		p.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		if err := json.NewEncoder(w).Encode(map[string]any{
 			"access_token": "access",
 			"token_type":   "Bearer",
 			"expires_in":   300,
 			"id_token":     idToken,
-		})
+		}); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
 	})
 
 	p.caFile = filepath.Join(t.TempDir(), "ca.pem")

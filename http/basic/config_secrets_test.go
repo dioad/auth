@@ -20,7 +20,7 @@ func TestClientConfig_PasswordIsMasked(t *testing.T) {
 	require.NoError(t, configcheck.Decode(map[string]any{"password": secret}, &cfg))
 	require.Equal(t, secret, cfg.Password.UnmaskedString())
 
-	data, err := json.Marshal(cfg)
+	data, err := json.Marshal(cfg) //nolint:musttag // config is mapstructure-tagged by design; this checks an untagged JSON dump still masks the secret
 	require.NoError(t, err)
 	assert.NotContains(t, string(data), secret)
 
